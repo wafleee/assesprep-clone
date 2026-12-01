@@ -26,6 +26,7 @@ const QUESTIONS_SCHEMA = {
           correct: { type: 'array', items: { type: 'integer' }, description: 'Zero-based indexes of the correct options. Empty for written questions.' },
           marks: { type: 'integer', minimum: 1, maximum: 12 },
           explanation: { type: 'string', description: 'Worked answer or mark scheme.' },
+          criterion: { type: 'string', description: 'Letter of the IB criterion this question targets, e.g. "A".' },
         },
         required: ['type', 'text', 'options', 'correct', 'marks', 'explanation'],
       },
@@ -56,7 +57,7 @@ const REVIEW_SCHEMA = {
 };
 
 // Shown to models that have no schema mode (NVIDIA NIM), and to Gemini when it falls back to plain text.
-const QUESTIONS_SHAPE = `{"questions":[{"type":"one of: ${QUESTION_TYPES.join(' | ')}","text":"...","options":["..."],"correct":[0],"marks":4,"explanation":"..."}]}`;
+const QUESTIONS_SHAPE = `{"questions":[{"type":"one of: ${QUESTION_TYPES.join(' | ')}","text":"...","options":["..."],"correct":[0],"marks":4,"explanation":"...","criterion":"A"}]}`;
 const REVIEW_SHAPE = '{"results":[{"id":"1","score":2,"result":"Correct | Partially correct | Needs improvement | Not answered","feedback":"...","improvement":"..."}]}';
 
 class HttpError extends Error {
@@ -434,11 +435,30 @@ async function checkDailyLimit(req, context) {
 
 /* ---------- Handlers ---------- */
 
+// The criterion letter the model gave a question, if it is one the student picked. One criterion: always that one.
+function questionCriterion(q, criteria) {
+  if (criteria.length === 1) return criteria[0].letter;
+  const letter = String(q?.criterion ?? '').trim().replace(/^criterion\s*/i, '').slice(0, 1).toUpperCase();
+  return criteria.some(c => c.letter === letter) ? letter : '';
+}
+
+// The criteria the student picked: [{letter, name, description}], at least one. Accepts the older single-criterion fields.
+function selectedCriteria(p) {
+  const list = (Array.isArray(p.criteria) ? p.criteria : [])
+    .map(c => ({ letter: String(c?.letter || '').trim().toUpperCase().slice(0, 1), name: String(c?.name || ''), description: String(c?.description || '') }))
+    .filter(c => /^[A-D]$/.test(c.letter));
+  const unique = [...new Map(list.map(c => [c.letter, c])).values()].sort((a, b) => a.letter.localeCompare(b.letter));
+  if (unique.length) return unique;
+  return [{ letter: String(p.criterion || 'A').trim().slice(0, 1).toUpperCase(), name: String(p.criterionName || ''), description: String(p.criterionDescription || '') }];
+}
+
 async function handleGenerate(p) {
   const grade = Math.min(12, Math.max(9, Number(p.grade) || 9));
   const count = Math.min(15, Math.max(1, Number(p.count) || 5));
   const topic = String(p.prompt || '').trim();
   const isLanguage = LANGUAGE_SUBJECTS.includes(p.subject);
+  const criteria = selectedCriteria(p);
+  const multi = criteria.length > 1;
   const typeRule = p.qtype === 'Mixed'
     ? `Use a varied mix of question types. Each question's "type" is exactly one of: ${QUESTION_TYPES.map(t => `"${t}"`).join(', ')}.`
     : `Every question must be of type "${p.qtype}".`;
@@ -447,7 +467,7 @@ async function handleGenerate(p) {
 
 Scope: the student's topic is a hard boundary. Every question must directly test something named in the topic. Do not drift into neighbouring topics, the wider unit, or unrelated parts of any source document. If the topic is vague, stay narrow and literal.
 
-Quality: each question is complete, self-contained, specific and different from the others. Never write placeholders like "Question 1". Match vocabulary, prior knowledge and multi-step reasoning to Grade ${grade} and the requested difficulty. Target the requested IB criterion.
+Quality: each question is complete, self-contained, specific and different from the others. Never write placeholders like "Question 1". Match vocabulary, prior knowledge and multi-step reasoning to Grade ${grade} and the requested difficulty. ${multi ? `Target the requested IB criteria: share the questions out as evenly as possible between them, and make each question genuinely assess its own criterion.` : 'Target the requested IB criterion.'}
 
 Format rules:
 - Write all maths, formulas, units and chemical notation in LaTeX, always inside $...$, e.g. $20\\,^{\\circ}\\text{C}$. Never write a LaTeX command outside $...$. Write money with an escaped dollar sign, e.g. \\$4500, never a bare $.
@@ -460,14 +480,15 @@ Format rules:
 - Question with sub-parts: start each labelled part (a), (b), (c) on its own new line, each with its marks in brackets like [2].
 - Long answer: options and correct are empty.
 - marks: 1 to 2 for choice questions, 3 to 12 for written ones, scaled to the work required.
-- explanation: the worked answer or mark scheme a teacher would use to mark it.${isLanguage ? `
+- explanation: the worked answer or mark scheme a teacher would use to mark it.
+- criterion: the letter of the criterion the question assesses${multi ? `, one of ${criteria.map(c => c.letter).join(', ')}` : ''}.${isLanguage ? `
 
 Language acquisition: write the questions and any texts in ${p.subjectName || p.subject}, at a level suited to the grade. There is no audio, so for Listening include a short transcript inside the question that stands in for the spoken text. For Speaking, ask the student to write what they would say.` : ''}`;
 
   const docs = documentsText(p.documents, 40000);
   const user = `Subject: ${p.subjectName || p.subject}
 Grade: ${grade}
-Criterion ${p.criterion}: ${p.criterionName}. ${p.criterionDescription || ''}
+${multi ? `Criteria (share the questions between them):\n${criteria.map(c => `- ${c.letter}: ${c.name}. ${c.description}`).join('\n')}` : `Criterion ${criteria[0].letter}: ${criteria[0].name}. ${criteria[0].description}`}
 Difficulty: ${p.difficulty}
 Number of questions: ${count}
 Question type: ${typeRule}
@@ -479,7 +500,7 @@ Source documents. Use only the parts relevant to the topic:${docs}` : ''}`;
   const { data, model } = await callAI({ system, user, schema: QUESTIONS_SCHEMA, shape: QUESTIONS_SHAPE });
   const questions = (Array.isArray(data.questions) ? data.questions : [])
     .slice(0, count)
-    .map((q, i) => normalizeQuestion(q, i, p.qtype))
+    .map((q, i) => ({ ...normalizeQuestion(q, i, p.qtype), criterion: questionCriterion(q, criteria) }))
     .filter(q => q.text.length >= 8)
     .map((q, i) => ({ ...q, id: String(i + 1) }));
   if (!questions.length) throw new HttpError('The AI returned no usable questions. Try rewording the topic.', 502);
@@ -490,6 +511,7 @@ async function handleReview(p) {
   const items = (p.items || []).map(it => ({
     id: String(it.id),
     type: String(it.type || ''),
+    criterion: String(it.criterion || ''),
     question: String(it.question || ''),
     marks: Number(it.marks) || 1,
     markScheme: String(it.markScheme || ''),
@@ -498,7 +520,11 @@ async function handleReview(p) {
   if (!items.length) return json({ results: [] });
 
   const c = p.config || {};
-  const system = `You mark IB MYP practice answers for Grade ${Number(c.grade) || 9} ${c.subjectName || c.subject || ''}, criterion ${c.criterion || ''} (${c.criterionName || ''}).
+  const crits = selectedCriteria(c);
+  const critText = crits.length > 1
+    ? `criteria ${crits.map(x => `${x.letter} (${x.name})`).join(', ')}. Each item's "criterion" says which one it assesses; mark it against that criterion`
+    : `criterion ${crits[0].letter} (${crits[0].name})`;
+  const system = `You mark IB MYP practice answers for Grade ${Number(c.grade) || 9} ${c.subjectName || c.subject || ''}, ${critText}.
 For each item, award a score from 0 to its marks, using the mark scheme as guidance. Give credit for valid alternative methods. Judge only what the student actually wrote. An empty answer scores 0 with result "Not answered".
 feedback: one to three sentences on what was right and wrong. improvement: one concrete next step. Write maths in LaTeX inside $...$ and money as \\$5.
 Return one result per item, using the same id.`;

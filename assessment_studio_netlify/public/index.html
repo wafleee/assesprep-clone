@@ -317,7 +317,7 @@ body{--keyboard-zindex:200}
     <div class="hero">
       <span class="eyebrow">IB MYP practice</span>
       <h1>Build a practice test. Take it like the real exam.</h1>
-      <p>Choose a topic, subject and criterion. Questions are generated for you, then marked with feedback when you finish.</p>
+      <p>Choose a topic, subject and criteria. Questions are generated for you, then marked with feedback when you finish.</p>
     </div>
     <div class="home-grid">
       <div class="card builder">
@@ -337,8 +337,8 @@ body{--keyboard-zindex:200}
           <div id="subjectChips" class="chips"></div>
         </section>
         <section class="section">
-          <h2 class="section-title"><span class="step">3</span>Criterion</h2>
-          <p class="section-help">The questions target this assessment criterion.</p>
+          <h2 class="section-title"><span class="step">3</span>Criteria</h2>
+          <p class="section-help">Pick one or more. With several, the questions are shared out between them.</p>
           <div id="criterionCards" class="crit-grid"></div>
         </section>
         <section class="section">
@@ -359,7 +359,7 @@ body{--keyboard-zindex:200}
         <h3>Your test</h3>
         <p class="sub">Questions are written before the timer starts.</p>
         <div class="sum-row"><span>Subject</span><span id="sumSubject"></span></div>
-        <div class="sum-row"><span>Criterion</span><span id="sumCriterion"></span></div>
+        <div class="sum-row"><span id="sumCriterionLabel">Criterion</span><span id="sumCriterion"></span></div>
         <div class="sum-row"><span>Grade</span><span id="sumGrade"></span></div>
         <div class="sum-row"><span>Questions</span><span id="sumQuestions"></span></div>
         <div class="sum-row"><span>Difficulty</span><span id="sumDifficulty"></span></div>
@@ -421,7 +421,7 @@ body{--keyboard-zindex:200}
         <div class="stats">
           <div class="stat"><span>Answered</span><strong id="statAnswered"></strong></div>
           <div class="stat"><span>Time used</span><strong id="statTime"></strong></div>
-          <div class="stat"><span>Criterion</span><strong id="statCriterion"></strong></div>
+          <div class="stat"><span id="statCriterionLabel">Criterion</span><strong id="statCriterion"></strong></div>
         </div>
         <div class="review-actions"><button id="newTestBtn" class="btn primary">New test</button><button id="retakeBtn" class="btn">Retake these questions</button></div>
       </div>
@@ -493,7 +493,7 @@ const DIFFICULTIES = ['Mixed', 'Easy', 'Medium', 'Hard', 'Exam-style'];
 const COUNTS = ['3', '5', '7', '10', '15'];
 const TIMES = [[0, 'No time limit'], [5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [30, '30 minutes'], [45, '45 minutes'], [60, '60 minutes'], [90, '90 minutes'], [120, '120 minutes']];
 
-const form = { subject: 'MATHS', criterion: 'A', qtype: 'Mixed', grade: '9', difficulty: 'Mixed', count: '5' };
+const form = { subject: 'MATHS', criteria: ['A'], qtype: 'Mixed', grade: '9', difficulty: 'Mixed', count: '5' };
 let docs = [];
 let attempt = null;
 let timerId = null;
@@ -637,6 +637,17 @@ function renderBareTex(node) {
   }
   if (frag) { frag.append(s.slice(last)); node.replaceWith(frag); }
 }
+// "Criterion A Knowing and understanding" for one criterion, "Criteria A, C" for several.
+function criteriaLabel(c) {
+  return c.criteria?.length > 1 ? `Criteria ${c.criteria.map(x => x.letter).join(', ')}` : `Criterion ${c.criterion} ${c.criterionName}`;
+}
+// A question's own criterion, shown only when the test covers more than one.
+function critPill(q) {
+  const list = attempt?.config?.criteria;
+  if (!q.criterion || !(list?.length > 1)) return '';
+  const name = list.find(x => x.letter === q.criterion)?.name || '';
+  return `<span class="pill" title="${esc(name)}">Criterion ${esc(q.criterion)}</span>`;
+}
 function show(screen) {
   for (const id of ['homeScreen', 'testScreen', 'reviewScreen']) $(id).classList.toggle('hidden', id !== screen);
   if (screen !== 'testScreen') closeCalc();
@@ -676,10 +687,20 @@ function renderForm() {
   renderChoiceGroup($('countSeg'), COUNTS.map(c => [c, c]), 'count', '');
   const criteria = SUBJECTS[form.subject].criteria;
   $('criterionCards').innerHTML = Object.entries(criteria).map(([k, [name, desc]]) =>
-    `<button type="button" class="crit${form.criterion === k ? ' active' : ''}" data-value="${k}"><span class="letter">${k}</span><strong>${esc(name)}</strong><span class="desc">${esc(desc)}</span></button>`).join('');
-  $('criterionCards').onclick = e => { const b = e.target.closest('button'); if (b) { form.criterion = b.dataset.value; renderForm(); } };
+    `<button type="button" class="crit${form.criteria.includes(k) ? ' active' : ''}" data-value="${k}" aria-pressed="${form.criteria.includes(k)}"><span class="letter">${k}</span><strong>${esc(name)}</strong><span class="desc">${esc(desc)}</span></button>`).join('');
+  $('criterionCards').onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const k = b.dataset.value;
+    // Toggle; at least one criterion always stays selected.
+    if (form.criteria.includes(k)) { if (form.criteria.length > 1) form.criteria = form.criteria.filter(x => x !== k); }
+    else form.criteria = [...form.criteria, k].sort();
+    renderForm();
+  };
   $('sumSubject').textContent = SUBJECTS[form.subject].label;
-  $('sumCriterion').textContent = `${form.criterion} · ${criteria[form.criterion][0]}`;
+  $('sumCriterion').textContent = form.criteria.length === 1 ? `${form.criteria[0]} · ${criteria[form.criteria[0]][0]}` : form.criteria.join(', ');
+  $('sumCriterionLabel').textContent = form.criteria.length > 1 ? 'Criteria' : 'Criterion';
+  $('sumCriterion').title = form.criteria.map(k => `${k} · ${criteria[k][0]}`).join('\n');
   $('sumGrade').textContent = `Grade ${form.grade}`;
   $('sumQuestions').textContent = `${form.count} · ${TYPE_LABEL[form.qtype]}`;
   $('sumDifficulty').textContent = form.difficulty;
@@ -744,9 +765,12 @@ let genController = null;
 let genTimer = null;
 function buildConfig() {
   const s = SUBJECTS[form.subject];
-  const [criterionName, criterionDescription] = s.criteria[form.criterion];
+  const criteria = form.criteria.map(letter => ({ letter, name: s.criteria[letter][0], description: s.criteria[letter][1] }));
   return {
-    subject: form.subject, subjectName: s.label, grade: +form.grade, criterion: form.criterion, criterionName, criterionDescription,
+    subject: form.subject, subjectName: s.label, grade: +form.grade, criteria,
+    // Single-criterion fields kept for older saved tests and the server's single-criterion prompt.
+    criterion: form.criteria.join(', '), criterionName: criteria.map(c => c.name).join(' · '),
+    criterionDescription: criteria.length === 1 ? criteria[0].description : '',
     prompt: $('prompt').value.trim(), qtype: form.qtype, difficulty: form.difficulty, count: +form.count,
     timeLimit: +$('timeLimit').value, extra: $('extra').value.trim(),
     documents: docs.filter(d => d.status === 'ready').map(d => ({ name: d.name, text: d.text.slice(0, 40000) })),
@@ -846,7 +870,7 @@ function isAnswered(i) {
 function openTest() {
   const c = attempt.config;
   $('examTitle').textContent = `${c.subjectName} · ${c.prompt || 'Practice test'}`;
-  $('examMeta').textContent = `Grade ${c.grade} · Criterion ${c.criterion} ${c.criterionName} · ${attempt.questions.length} questions`;
+  $('examMeta').textContent = `Grade ${c.grade} · ${criteriaLabel(c)} · ${attempt.questions.length} questions`;
   show('testScreen');
   renderStrip();
   renderQuestion();
@@ -911,7 +935,7 @@ function renderQuestion() {
     </div>`;
   }
   $('examMain').innerHTML = `
-    <div class="q-meta"><span class="q-num">Question ${i + 1} of ${attempt.questions.length}</span><span class="pill primary">${esc(TYPE_LABEL[q.type] || q.type)}</span><span class="pill">${q.marks} mark${q.marks === 1 ? '' : 's'}</span></div>
+    <div class="q-meta"><span class="q-num">Question ${i + 1} of ${attempt.questions.length}</span><span class="pill primary">${esc(TYPE_LABEL[q.type] || q.type)}</span><span class="pill">${q.marks} mark${q.marks === 1 ? '' : 's'}</span>${critPill(q)}</div>
     <div class="card q-card">
       <div class="q-text">${richText(q.text)}</div>
       ${multi ? '<div class="q-hint">Select all that apply.</div>' : ''}
@@ -1098,8 +1122,8 @@ async function markWritten() {
   try {
     const c = attempt.config;
     const data = await postJson('/api/review', {
-      config: { subject: c.subject, subjectName: c.subjectName, grade: c.grade, criterion: c.criterion, criterionName: c.criterionName },
-      items: pending.map(({ q, i }) => ({ id: q.id, type: q.type, question: q.text, marks: q.marks, markScheme: q.explanation, studentAnswer: answerText(attempt.answers[i].html) })),
+      config: { subject: c.subject, subjectName: c.subjectName, grade: c.grade, criterion: c.criterion, criterionName: c.criterionName, criteria: c.criteria },
+      items: pending.map(({ q, i }) => ({ id: q.id, type: q.type, criterion: q.criterion || '', question: q.text, marks: q.marks, markScheme: q.explanation, studentAnswer: answerText(attempt.answers[i].html) })),
       documents: c.documents,
     });
     for (const r of data.results) attempt.marks[r.id] = r;
@@ -1137,7 +1161,8 @@ function renderReview() {
   $('reviewSub').textContent = `${c.subjectName} · ${c.prompt || 'Practice test'} · Grade ${c.grade}`;
   $('statAnswered').textContent = `${questions.filter((_, i) => isAnswered(i)).length} / ${questions.length}`;
   $('statTime').textContent = fmtDuration(attempt.submittedAt - attempt.startedAt);
-  $('statCriterion').textContent = `${c.criterion} · ${c.criterionName}`;
+  $('statCriterionLabel').textContent = c.criteria?.length > 1 ? 'Criteria' : 'Criterion';
+  $('statCriterion').textContent = c.criteria?.length > 1 ? c.criteria.map(x => x.letter).join(', ') : `${c.criterion} · ${c.criterionName}`;
 
   const notice = $('reviewNotice');
   if (attempt.aiStatus === 'pending') notice.innerHTML = '<div class="notice info"><span><span class="mini-spin"></span>The AI is marking your written answers. Choice questions are already marked.</span></div>';
@@ -1164,7 +1189,7 @@ function renderReview() {
       : m.feedback ? `<div class="feedback">${richText(m.feedback)}${m.improvement ? `<div class="improve"><strong>Next step:</strong> ${richText(m.improvement)}</div>` : ''}</div>` : '';
     const scheme = q.explanation ? `<details class="scheme"><summary><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>${CHOICE_TYPES.includes(q.type) ? 'Explanation' : 'Model answer and mark scheme'}</summary><div class="body">${richText(q.explanation)}</div></details>` : '';
     return `<article class="card ritem ${resultClass(m, q)}">
-      <div class="ritem-head"><div class="left"><span class="q-num">Question ${i + 1}</span><span class="pill">${esc(TYPE_LABEL[q.type] || q.type)}</span>${resultPill(m, q)}</div><span class="score-tag">${m ? m.score : '–'} / ${q.marks}</span></div>
+      <div class="ritem-head"><div class="left"><span class="q-num">Question ${i + 1}</span><span class="pill">${esc(TYPE_LABEL[q.type] || q.type)}</span>${critPill(q)}${resultPill(m, q)}</div><span class="score-tag">${m ? m.score : '–'} / ${q.marks}</span></div>
       <div class="q-text">${richText(q.text)}</div>
       ${answerBlock}${fb}${scheme}
     </article>`;

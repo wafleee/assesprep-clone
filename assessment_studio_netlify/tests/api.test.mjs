@@ -287,7 +287,7 @@ test('plan: returns distinct focus points, spread over the topic', async () => {
   const { status, data } = await post('/plan', { ...config, prompt: 'Definitions only from this syllabus: ...', count: 5 });
   assert.equal(status, 200);
   assert.deepEqual(data.focus, ['Definition of a scalar quantity', 'Definition of momentum', 'Definition of specific latent heat', 'Definition of convection']);
-  assert.match(calls[0].body.systemInstruction.parts[0].text, /exactly 5 different things.*No two items may overlap/s);
+  assert.match(calls[0].body.systemInstruction.parts[0].text, /List every separate thing.*at least 5.*No two items may overlap/s);
   assert.ok(calls[0].body.generationConfig.responseJsonSchema.properties.focus);
 });
 
@@ -299,4 +299,12 @@ test('generate with focus points writes one question per point', async () => {
   const u = calls[0].body.contents[0].parts[0].text;
   assert.match(u, /one question for each focus point below[\s\S]*1\. Definition of momentum\n2\. Definition of convection/);
   assert.doesNotMatch(u, /split the topic/);
+});
+
+test('plan: a long list is thinned evenly from start to end', async () => {
+  process.env.GEMINI_API_KEY = 'g';
+  const items = Array.from({ length: 20 }, (_, k) => `Definition of item ${k + 1}`);
+  script.push(gemini(JSON.stringify({ focus: items })));
+  const { data } = await post('/plan', { ...config, count: 5 });
+  assert.deepEqual(data.focus, ['Definition of item 1', 'Definition of item 5', 'Definition of item 9', 'Definition of item 13', 'Definition of item 17']);
 });

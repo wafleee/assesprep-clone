@@ -516,7 +516,7 @@ Grade: ${grade}
 ${multi ? `Criteria (share the questions between them):\n${criteria.map(c => `- ${c.letter}: ${c.name}. ${c.description}`).join('\n')}` : `Criterion ${criteria[0].letter}: ${criteria[0].name}. ${criteria[0].description}`}
 Difficulty: ${p.difficulty}
 Number of questions: ${count}${focus.length ? `
-Write exactly one question for each focus point below, in this order. Each question tests only its own focus point and must not overlap with the others; other questions of this test cover other points:
+Write exactly one question for each focus point below, in this order: question 1 tests point 1, question 2 tests point 2, and so on. Each question tests only its own point and nothing else; other questions of this test cover other points. Keep to what each point says: if it says "Definition of X", the question asks for (or about) the definition of X in the requested question type, not a calculation:
 ${focus.map((f, k) => `${k + 1}. ${f}`).join('\n')}` : parts > 1 ? `
 This request is part ${part + 1} of ${parts} of one test; the other parts are written separately at the same time. So that the parts don't repeat each other, split the topic into ${parts} different aspects and write only about aspect ${part + 1}.` : `
 No two questions may test the same fact or concept, even in different words.`}
@@ -542,8 +542,8 @@ async function handlePlan(p) {
   const count = Math.min(15, Math.max(1, Number(p.count) || 5));
   const topic = String(p.prompt || '').trim();
   const criteria = selectedCriteria(p);
-  const system = `You plan IB MYP practice tests for Grade ${grade} ${p.subjectName || p.subject || ''}. List exactly ${count} different things to test, one per question.
-Rules: each item is a short, specific phrase (at most 15 words), e.g. "Definition of specific latent heat". Stay strictly inside the student's topic and follow what it asks for (for example, only definitions if it asks for definitions). No two items may overlap or test the same concept in different words. Spread the items across the whole topic, not only its first part, in the order the topic lists them.${criteria.length > 1 ? ` Share the items between criteria ${criteria.map(c => `${c.letter} (${c.name})`).join(', ')}.` : ''}`;
+  const system = `You plan IB MYP practice tests for Grade ${grade} ${p.subjectName || p.subject || ''}. List every separate thing in the student's topic that one question could test, from the start of the topic to the end, in the order the topic gives them. List at least ${count} and at most 40 items.
+Rules: each item is a short, specific phrase (at most 15 words) saying what one question will ask. Follow what the student asked for: if they ask for definitions, every item is "Definition of …" (e.g. "Definition of specific latent heat"); if they ask for calculations, every item is a calculation. Stay strictly inside the topic. No two items may overlap or test the same concept in different words. Cover every unit and section of the topic, not only the first one.${criteria.length > 1 ? ` Share the items between criteria ${criteria.map(c => `${c.letter} (${c.name})`).join(', ')}.` : ''}`;
   const docs = documentsText(p.documents, 20000);
   const user = `Topic: ${topic || '(none given; use only the source documents)'}
 Difficulty: ${p.difficulty || 'Mixed'}
@@ -554,8 +554,10 @@ Source documents:${docs}` : ''}`;
   const seen = new Set();
   const focus = (Array.isArray(data.focus) ? data.focus : Array.isArray(data.questions) ? data.questions : [])
     .map(f => String(typeof f === 'object' ? f?.point ?? f?.focus ?? f?.text ?? '' : f ?? '').trim())
-    .filter(f => f && !seen.has(f.toLowerCase()) && seen.add(f.toLowerCase()))
-    .slice(0, count);
+    .filter(f => f && !seen.has(f.toLowerCase()) && seen.add(f.toLowerCase()));
+  // Pick items spaced evenly from the start of the list to the end, so the test covers the whole topic.
+  const all = focus.splice(0);
+  for (let k = 0; k < Math.min(count, all.length); k++) focus.push(all[Math.floor(k * all.length / Math.min(count, all.length))]);
   if (focus.length < Math.ceil(count / 2)) throw new HttpError('The AI could not plan the test.', 502);
   return json({ focus, modelUsed: model, ms });
 }

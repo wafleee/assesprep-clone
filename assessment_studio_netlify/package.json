@@ -1,6 +1,6 @@
 {
   "name": "assessment-studio-netlify",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "description": "Assessment Studio on Netlify Functions with Gemini and NVIDIA NIM",
   "type": "module",

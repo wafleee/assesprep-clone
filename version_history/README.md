@@ -26,7 +26,8 @@ To open an old version, download its folder and open `public/index.html` (or `in
 | `assessment_studio_v18_2026-11-04_version_2.0` | 4 Nov | GitHub `542e74f` | Version 2.0: the finished redesign with buttons instead of dropdowns, a new equation editor and properly drawn maths. No admin panel. |
 | `assessment_studio_v19_2026-12-01_nvidia_nim_other_session` | 1 Dec | GitHub `8c29e72` | A version from another Claude session that added NVIDIA's free AI. Live for about an hour, then replaced by v20. |
 | `assessment_studio_v20_2026-12-01_version_2.1` | 1 Dec | GitHub `9f039ba` | Version 2.1: NVIDIA AI added with Gemini as backup; it waits and retries when busy; tables and maths show properly; daily limit per student; automatic tests. |
-| `assessment_studio_v21_2026-12-01_version_2.2_ins` | 1 Dec | GitHub `825c5f5` | Version 2.2: new subject Individuals & Societies. Same as the live site today. |
+| `assessment_studio_v21_2026-12-01_version_2.2_ins` | 1 Dec | GitHub `825c5f5` | Version 2.2: new subject Individuals & Societies. |
+| `assessment_studio_v22_2026-12-01_version_2.3_multiple_criteria` | 1 Dec | GitHub, this version | Version 2.3: you can pick several criteria at once. The AI shares the questions out between them, each question shows which criterion it tests, and marking uses that criterion. Same as the live site today. |
 
 ## Notes on accuracy
 

@@ -200,3 +200,34 @@ test('AI switched off', async () => {
   assert.equal(status, 503);
   assert.match(data.error, /switched off/);
 });
+
+test('multiple criteria: prompt lists them all and each question keeps a valid criterion', async () => {
+  process.env.GEMINI_API_KEY = 'g';
+  script.push(gemini('{"questions":[{"type":"Long answer","text":"Explain why a ship floats.","options":[],"correct":[],"criterion":"A"},{"type":"Long answer","text":"Plan an investigation into upthrust.","options":[],"correct":[],"criterion":"Criterion B"},{"type":"Long answer","text":"Evaluate a claim about density.","options":[],"correct":[],"criterion":"D"}]}'));
+  const criteria = [{ letter: 'B', name: 'Inquiring and designing', description: 'Plan.' }, { letter: 'A', name: 'Knowing and understanding', description: 'Know.' }];
+  const { status, data } = await post('/generate', { ...config, count: 3, criteria });
+  assert.equal(status, 200);
+  const userText = calls[0].body.contents[0].parts[0].text;
+  assert.match(userText, /Criteria \(share the questions between them\):\n- A: Knowing and understanding\. Know\.\n- B: Inquiring and designing\. Plan\./);
+  assert.match(calls[0].body.systemInstruction.parts[0].text, /share the questions out as evenly as possible/);
+  assert.deepEqual(data.questions.map(q => q.criterion), ['A', 'B', '']);
+});
+
+test('single criterion (old request shape) still works and labels every question', async () => {
+  process.env.GEMINI_API_KEY = 'g';
+  script.push(gemini('{"questions":[{"type":"Long answer","text":"Explain why a ship floats.","options":[],"correct":[]}]}'));
+  const { status, data } = await post('/generate', { ...config, criterion: 'C', criterionName: 'Processing', count: 1 });
+  assert.equal(status, 200);
+  assert.match(calls[0].body.contents[0].parts[0].text, /Criterion C: Processing\./);
+  assert.equal(data.questions[0].criterion, 'C');
+});
+
+test('review with several criteria tells the marker to use each item\'s criterion', async () => {
+  process.env.GEMINI_API_KEY = 'g';
+  script.push(gemini('{"results":[{"id":"1","score":1,"result":"Partially correct","feedback":"ok","improvement":"x"}]}'));
+  const criteria = [{ letter: 'A', name: 'Knowing' }, { letter: 'C', name: 'Communicating' }];
+  const { status } = await post('/review', { config: { ...config, criteria }, items: [{ id: '1', marks: 2, criterion: 'C', question: 'q', studentAnswer: 'a' }] });
+  assert.equal(status, 200);
+  assert.match(calls[0].body.systemInstruction.parts[0].text, /criteria A \(Knowing\), C \(Communicating\)\. Each item's "criterion"/);
+  assert.match(calls[0].body.contents[0].parts[0].text, /"criterion":"C"/);
+});

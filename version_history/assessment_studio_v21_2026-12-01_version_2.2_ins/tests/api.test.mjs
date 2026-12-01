@@ -1,0 +1,202 @@
+// Backend tests against fake Gemini and NVIDIA servers. Run with: npm test
+import { test, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+
+let server, base, calls = [], script = [];
+// Each queued step answers one request: { status, body, headers }.
+before(async () => {
+  server = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', c => (raw += c));
+    req.on('end', () => {
+      calls.push({ url: req.url, headers: req.headers, body: raw ? JSON.parse(raw) : null });
+      const step = script.shift() || { status: 500, body: { error: { message: 'no scripted answer' } } };
+      res.writeHead(step.status || 200, { 'content-type': 'application/json', ...(step.headers || {}) });
+      res.end(typeof step.body === 'string' ? step.body : JSON.stringify(step.body));
+    });
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => server.close());
+beforeEach(() => {
+  calls = []; script = [];
+  for (const k of ['AI_PROVIDER', 'GEMINI_API_KEY', 'NVIDIA_API_KEY', 'GEMINI_MODEL', 'GEMINI_FALLBACK_MODELS', 'NVIDIA_MODEL', 'NVIDIA_FALLBACK_MODELS', 'ASSESSMENT_AI_ENABLED', 'DAILY_TEST_LIMIT']) delete process.env[k];
+  process.env.GEMINI_API_ENDPOINT = `${base}/gemini`;
+  process.env.NVIDIA_API_ENDPOINT = `${base}/nvidia`;
+  process.env.GEMINI_FALLBACK_MODELS = '';
+  process.env.DAILY_TEST_LIMIT = '0';
+});
+
+const { default: handler, _test } = await import('../netlify/functions/api.mjs');
+const gemini = text => ({ body: { candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }] } });
+const nvidia = (text, finish = 'stop') => ({ body: { choices: [{ message: { content: text }, finish_reason: finish }] } });
+const config = { subject: 'PHYSICS', subjectName: 'Physics', grade: 10, criterion: 'A', criterionName: 'Knowing', prompt: 'Buoyancy', qtype: 'Mixed', difficulty: 'Mixed', count: 5 };
+async function post(path, body) {
+  const res = await handler(new Request(`http://site/api${path}`, { method: 'POST', body: JSON.stringify(body) }), {});
+  return { status: res.status, data: await res.json() };
+}
+
+test('single-backslash LaTeX survives (\\frac is not a form feed)', () => {
+  const raw = '{"questions":[{"type":"Long answer","text":"Find $\\frac{F}{A}$ when $\\theta = 30^\\circ$ and $a \\times b$, $\\beta$, $5\\,\\text{N}$","options":[],"correct":[],"marks":4,"explanation":"x"}]}';
+  const q = _test.parseModelJson(raw).questions[0];
+  assert.equal(q.text, 'Find $\\frac{F}{A}$ when $\\theta = 30^\\circ$ and $a \\times b$, $\\beta$, $5\\,\\text{N}$');
+});
+
+test('real escapes stay real, raw line breaks inside strings are repaired', () => {
+  const raw = '{"questions":[{"text":"(a) one\\n(b) two\n| t | d |\n|---|---|\n| 0 | 1 |\tend \\"q\\" \\neq","options":[],"correct":[]}]}';
+  const q = _test.parseModelJson(raw).questions[0];
+  assert.equal(q.text, '(a) one\n(b) two\n| t | d |\n|---|---|\n| 0 | 1 |\tend "q" \\neq');
+});
+
+test('code fences, <think> blocks and an array root are accepted', () => {
+  const raw = '<think>let me think {}</think>\nHere you go:\n```json\n[{"type":"MCQ","text":"Pick one option","options":["a","b"],"correct":[1]}]\n```';
+  const d = _test.parseModelJson(raw);
+  assert.equal(d.questions[0].text, 'Pick one option');
+});
+
+test('loose types, letter answers and option prefixes are normalised', () => {
+  const n = _test.normalizeQuestion;
+  let q = n({ type: 'Multiple choice', text: 'Which is a scalar quantity?', options: ['A. Force', 'B. Mass', 'C) Velocity', '(D) Weight'], correct: 'B' }, 0, 'Mixed');
+  assert.deepEqual([q.type, q.options, q.correct], ['MCQ', ['Force', 'Mass', 'Velocity', 'Weight'], [1]]);
+  q = n({ type: 'true/false', text: 'Density is mass per volume.', options: ['True', 'False'], correct: true }, 1, 'Mixed');
+  assert.deepEqual([q.type, q.correct], ['True / False', [0]]);
+  q = n({ type: 'Multiple select', text: 'Select all that apply here.', options: ['a', 'b', 'c', 'd'], correct: ['A', 'c'] }, 2, 'Mixed');
+  assert.deepEqual([q.type, q.correct], ['MCQ Multiple', [0, 2]]);
+  q = n({ type: 'Short answer', text: 'Explain why ships float.', options: [], correct: [] }, 3, 'Mixed');
+  assert.equal(q.type, 'Long answer');
+  q = n({ type: 'Long answer, MCQ, MCQ Multiple, True / False, Fill in the blanks', text: 'A ____ force acts upward.', options: [], correct: [] }, 4, 'Mixed');
+  assert.equal(q.type, 'Long answer');
+  q = n({ type: 'Fill in the blank', text: 'The ____ force acts upward.' }, 5, 'Mixed');
+  assert.equal(q.type, 'Fill in the blanks');
+  q = n({ type: 'MCQ', text: 'Pick the correct one', options: ['x', 'y'], correct: ['y'] }, 6, 'Mixed');
+  assert.deepEqual(q.correct, [1]);
+});
+
+test('Gemini: sends JSON mode with schema to the right model', async () => {
+  process.env.GEMINI_API_KEY = 'g-key';
+  process.env.GEMINI_MODEL = 'gem-a';
+  script.push(gemini('{"questions":[{"type":"Long answer","text":"Explain upthrust on a floating boat.","options":[],"correct":[],"marks":4,"explanation":"..."}]}'));
+  const { status, data } = await post('/generate', config);
+  assert.equal(status, 200);
+  assert.equal(calls[0].url, '/gemini/models/gem-a:generateContent');
+  assert.equal(calls[0].headers['x-goog-api-key'], 'g-key');
+  assert.equal(calls[0].body.generationConfig.responseMimeType, 'application/json');
+  assert.ok(calls[0].body.generationConfig.responseJsonSchema);
+  assert.equal(data.modelUsed, 'Gemini · gem-a');
+});
+
+test('Gemini: 400 on JSON mode retries the same model without it', async () => {
+  process.env.GEMINI_API_KEY = 'g';
+  script.push({ status: 400, body: { error: { message: 'responseJsonSchema not supported' } } });
+  script.push(gemini('{"questions":[{"type":"Long answer","text":"Explain upthrust on a boat.","options":[],"correct":[]}]}'));
+  const { status } = await post('/generate', config);
+  assert.equal(status, 200);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].body.generationConfig.responseMimeType, undefined);
+});
+
+test('Gemini: cut-off answer gives a clear message', async () => {
+  process.env.GEMINI_API_KEY = 'g';
+  script.push({ body: { candidates: [{ content: { parts: [{ text: '{"questions":[{"text":"Expl' }] }, finishReason: 'MAX_TOKENS' }] } });
+  const { status, data } = await post('/generate', config);
+  assert.equal(status, 502);
+  assert.match(data.error, /cut off/);
+});
+
+test('NVIDIA: endpoint, Bearer key, model and JSON mode', async () => {
+  process.env.AI_PROVIDER = 'nvidia';
+  process.env.NVIDIA_API_KEY = 'nvapi-test';
+  process.env.NVIDIA_MODEL = 'meta/llama-3.3-70b-instruct';
+  script.push(nvidia('```json\n{"questions":[{"type":"MCQ","text":"Which is the unit of $\\rho$?","options":["A. kg/m^3","B. N","C. J","D. W"],"correct":["A"],"marks":1,"explanation":"density"}]}\n```'));
+  const { status, data } = await post('/generate', config);
+  assert.equal(status, 200, JSON.stringify(data));
+  assert.equal(calls[0].url, '/nvidia/chat/completions');
+  assert.equal(calls[0].headers.authorization, 'Bearer nvapi-test');
+  assert.equal(calls[0].body.model, 'meta/llama-3.3-70b-instruct');
+  assert.deepEqual(calls[0].body.response_format, { type: 'json_object' });
+  assert.equal(data.questions[0].text, 'Which is the unit of $\\rho$?');
+  assert.deepEqual(data.questions[0].options, ['kg/m^3', 'N', 'J', 'W']);
+  assert.deepEqual(data.questions[0].correct, [0]);
+});
+
+test('NVIDIA: 400 on JSON mode drops response_format', async () => {
+  process.env.AI_PROVIDER = 'nvidia'; process.env.NVIDIA_API_KEY = 'k';
+  script.push({ status: 400, body: { detail: 'response_format not supported' } });
+  script.push(nvidia('{"questions":[{"type":"Long answer","text":"Explain why ice floats.","options":[],"correct":[]}]}'));
+  const { status } = await post('/generate', config);
+  assert.equal(status, 200);
+  assert.equal(calls[1].body.response_format, undefined);
+});
+
+test('NVIDIA: 429 waits and retries the same model once', async () => {
+  process.env.AI_PROVIDER = 'nvidia'; process.env.NVIDIA_API_KEY = 'k';
+  script.push({ status: 429, headers: { 'retry-after': '1' }, body: { detail: 'Too Many Requests' } });
+  script.push(nvidia('{"questions":[{"type":"Long answer","text":"Explain why ice floats.","options":[],"correct":[]}]}'));
+  const t = Date.now();
+  const { status } = await post('/generate', config);
+  assert.equal(status, 200);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].body.model, calls[0].body.model);
+  assert.ok(Date.now() - t >= 900, 'waited before retrying');
+});
+
+test('NVIDIA: still limited -> next NVIDIA model -> Gemini backup', async () => {
+  process.env.AI_PROVIDER = 'nvidia'; process.env.NVIDIA_API_KEY = 'k'; process.env.GEMINI_API_KEY = 'g';
+  process.env.NVIDIA_MODEL = 'nv-a'; process.env.NVIDIA_FALLBACK_MODELS = 'nv-b';
+  const busy = { status: 429, headers: { 'retry-after': '0' }, body: { detail: 'Too Many Requests' } };
+  script.push(busy, busy, busy, busy, gemini('{"questions":[{"type":"Long answer","text":"Explain why ice floats.","options":[],"correct":[]}]}'));
+  const { status, data } = await post('/generate', config);
+  assert.equal(status, 200);
+  assert.deepEqual(calls.map(c => c.body.model || c.url), ['nv-a', 'nv-a', 'nv-b', 'nv-b', '/gemini/models/gemini-3.5-flash-lite:generateContent']);
+  assert.match(data.modelUsed, /^Gemini/);
+});
+
+test('everyone busy -> friendly message', async () => {
+  process.env.AI_PROVIDER = 'nvidia'; process.env.NVIDIA_API_KEY = 'k';
+  for (let i = 0; i < 4; i++) script.push({ status: 429, headers: { 'retry-after': '0' }, body: {} });
+  const { status, data } = await post('/generate', config);
+  assert.equal(status, 503);
+  assert.match(data.error, /^Lots of students are generating tests right now/);
+});
+
+test('bad primary key -> clear key error (and backup still tried)', async () => {
+  process.env.AI_PROVIDER = 'nvidia'; process.env.NVIDIA_API_KEY = 'bad'; process.env.GEMINI_API_KEY = 'g';
+  script.push({ status: 401, body: { detail: 'Unauthorized' } });
+  script.push({ status: 500, body: {} });
+  const { status, data } = await post('/generate', config);
+  assert.equal(status, 500);
+  assert.match(data.error, /NVIDIA NIM API key was rejected. Check NVIDIA_API_KEY/);
+  assert.equal(calls.length, 2);
+});
+
+test('default provider is Gemini; NVIDIA used when only its key is set', () => {
+  process.env.GEMINI_API_KEY = 'g'; process.env.NVIDIA_API_KEY = 'n';
+  assert.deepEqual(_test.providerChain().map(p => p.name), ['gemini', 'nvidia']);
+  delete process.env.GEMINI_API_KEY;
+  assert.deepEqual(_test.providerChain().map(p => p.name), ['nvidia']);
+});
+
+test('review keeps LaTeX and fills skipped results', async () => {
+  process.env.AI_PROVIDER = 'nvidia'; process.env.NVIDIA_API_KEY = 'k';
+  script.push(nvidia('{"results":[{"id":"1","score":3,"result":"Partially correct","feedback":"Use $F = \\rho g V$.","improvement":"Show units."}]}'));
+  const { status, data } = await post('/review', { config, items: [{ id: '1', marks: 4, question: 'q', studentAnswer: 'a' }, { id: '2', marks: 2, question: 'q2', studentAnswer: 'b' }] });
+  assert.equal(status, 200);
+  assert.equal(data.results[0].feedback, 'Use $F = \\rho g V$.');
+  assert.equal(data.results[1].feedback, 'The reviewer skipped this answer. Run the review again.');
+});
+
+test('daily limit is skipped cleanly when Netlify Blobs is unavailable', async () => {
+  process.env.DAILY_TEST_LIMIT = '5'; process.env.GEMINI_API_KEY = 'g';
+  script.push(gemini('{"questions":[{"type":"Long answer","text":"Explain why ice floats.","options":[],"correct":[]}]}'));
+  const res = await handler(new Request('http://site/api/generate', { method: 'POST', body: JSON.stringify(config), headers: { 'x-nf-client-connection-ip': '1.2.3.4' } }), { ip: '1.2.3.4' });
+  assert.equal(res.status, 200);
+});
+
+test('AI switched off', async () => {
+  process.env.ASSESSMENT_AI_ENABLED = 'false'; process.env.GEMINI_API_KEY = 'g';
+  const { status, data } = await post('/generate', config);
+  assert.equal(status, 503);
+  assert.match(data.error, /switched off/);
+});

@@ -1,0 +1,8 @@
+{
+  "name": "assessment-studio",
+  "version": "2.0.0",
+  "private": true,
+  "description": "AssessPrep-inspired assessment environment with timed tests, AI generation, document context, AI review and global admin AI settings.",
+  "scripts": {"start":"node server.js"},
+  "engines": {"node": ">=18"}
+}

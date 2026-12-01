@@ -37,6 +37,13 @@ const QUESTIONS_SCHEMA = {
   required: ['questions'],
 };
 
+const PLAN_SCHEMA = {
+  type: 'object',
+  properties: { focus: { type: 'array', items: { type: 'string' }, description: 'One distinct thing to test per question.' } },
+  required: ['focus'],
+};
+const PLAN_SHAPE = '{"focus":["...","..."]}';
+
 const REVIEW_SCHEMA = {
   type: 'object',
   properties: {
@@ -470,6 +477,7 @@ function selectedCriteria(p) {
 async function handleGenerate(p) {
   const grade = Math.min(12, Math.max(9, Number(p.grade) || 9));
   const count = Math.min(15, Math.max(1, Number(p.count) || 5));
+  const focus = (Array.isArray(p.focus) ? p.focus : []).map(f => String(f || '').trim().slice(0, 200)).filter(Boolean).slice(0, count);
   const parts = Math.min(5, Math.max(1, Math.floor(Number(p.parts)) || 1));
   const part = Math.min(parts - 1, Math.max(0, Math.floor(Number(p.part)) || 0));
   const topic = String(p.prompt || '').trim();
@@ -507,8 +515,11 @@ Language acquisition: write the questions and any texts in ${p.subjectName || p.
 Grade: ${grade}
 ${multi ? `Criteria (share the questions between them):\n${criteria.map(c => `- ${c.letter}: ${c.name}. ${c.description}`).join('\n')}` : `Criterion ${criteria[0].letter}: ${criteria[0].name}. ${criteria[0].description}`}
 Difficulty: ${p.difficulty}
-Number of questions: ${count}${parts > 1 ? `
-This request is part ${part + 1} of ${parts} of one test; the other parts are written separately at the same time. So that the parts don't repeat each other, split the topic into ${parts} different aspects and write only about aspect ${part + 1}.` : ''}
+Number of questions: ${count}${focus.length ? `
+Write exactly one question for each focus point below, in this order. Each question tests only its own focus point and must not overlap with the others; other questions of this test cover other points:
+${focus.map((f, k) => `${k + 1}. ${f}`).join('\n')}` : parts > 1 ? `
+This request is part ${part + 1} of ${parts} of one test; the other parts are written separately at the same time. So that the parts don't repeat each other, split the topic into ${parts} different aspects and write only about aspect ${part + 1}.` : `
+No two questions may test the same fact or concept, even in different words.`}
 Question type: ${typeRule}
 Topic: ${topic || '(none given; use only the source documents)'}
 Extra instructions (format and style only, they do not widen the topic): ${p.extra || 'none'}${docs ? `
@@ -523,6 +534,30 @@ Source documents. Use only the parts relevant to the topic:${docs}` : ''}`;
     .map((q, i) => ({ ...q, id: String(i + 1) }));
   if (!questions.length) throw new HttpError('The AI returned no usable questions. Try rewording the topic.', 502);
   return json({ questions, modelUsed: model, ms });
+}
+
+// A list of distinct things to test, one per question, so a test written in parts doesn't repeat itself.
+async function handlePlan(p) {
+  const grade = Math.min(12, Math.max(9, Number(p.grade) || 9));
+  const count = Math.min(15, Math.max(1, Number(p.count) || 5));
+  const topic = String(p.prompt || '').trim();
+  const criteria = selectedCriteria(p);
+  const system = `You plan IB MYP practice tests for Grade ${grade} ${p.subjectName || p.subject || ''}. List exactly ${count} different things to test, one per question.
+Rules: each item is a short, specific phrase (at most 15 words), e.g. "Definition of specific latent heat". Stay strictly inside the student's topic and follow what it asks for (for example, only definitions if it asks for definitions). No two items may overlap or test the same concept in different words. Spread the items across the whole topic, not only its first part, in the order the topic lists them.${criteria.length > 1 ? ` Share the items between criteria ${criteria.map(c => `${c.letter} (${c.name})`).join(', ')}.` : ''}`;
+  const docs = documentsText(p.documents, 20000);
+  const user = `Topic: ${topic || '(none given; use only the source documents)'}
+Difficulty: ${p.difficulty || 'Mixed'}
+Extra instructions: ${p.extra || 'none'}${docs ? `
+
+Source documents:${docs}` : ''}`;
+  const { data, model, ms } = await callAI({ system, user, schema: PLAN_SCHEMA, shape: PLAN_SHAPE });
+  const seen = new Set();
+  const focus = (Array.isArray(data.focus) ? data.focus : Array.isArray(data.questions) ? data.questions : [])
+    .map(f => String(typeof f === 'object' ? f?.point ?? f?.focus ?? f?.text ?? '' : f ?? '').trim())
+    .filter(f => f && !seen.has(f.toLowerCase()) && seen.add(f.toLowerCase()))
+    .slice(0, count);
+  if (focus.length < Math.ceil(count / 2)) throw new HttpError('The AI could not plan the test.', 502);
+  return json({ focus, modelUsed: model, ms });
 }
 
 async function handleReview(p) {
@@ -582,6 +617,7 @@ export default async function handler(req, context) {
       return res;
     }
     if (route === '/review') return await handleReview(body);
+    if (route === '/plan') return await handlePlan(body);
     return json({ error: 'Not found' }, 404);
   } catch (e) {
     return json({ error: e.message || String(e) }, e.status || 500);

@@ -45,7 +45,7 @@ Check NVIDIA's current terms: the free API is offered for development and testin
 
 ## Speed
 
-A test is written in parts of up to 3 questions, requested at the same time, and written answers are marked in batches of up to 4. Each request then finishes well inside Netlify's time limit, and a 15-question test takes about as long as a 3-question one. A part that fails is retried once; the test starts if at least half the questions arrived. A test made in parts counts once toward `DAILY_TEST_LIMIT`.
+A test is written in one request, so the AI sees every question at once and doesn't repeat itself. With NVIDIA's thinking switched off this takes about 10 s for 10 questions and about 20 s for 15. If that one request runs out of time, the site plans the test (`/api/plan` lists distinct points across the whole topic) and writes it again in parts at the same time; the retry doesn't count again toward `DAILY_TEST_LIMIT`. Written answers are marked in batches of up to 4.
 
 ## API
 

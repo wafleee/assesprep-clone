@@ -612,8 +612,8 @@ export default async function handler(req, context) {
     let body;
     try { body = await req.json(); } catch { return json({ error: 'Request body was not valid JSON.' }, 400); }
     if (route === '/generate') {
-      // A test made in parts counts once: only its first part is counted.
-      const recordTest = Number(body.part) > 0 ? async () => {} : await checkDailyLimit(req, context);
+      // A test counts once: retries of a test that timed out (written again in parts) are not counted.
+      const recordTest = body.retry || Number(body.part) > 0 ? async () => {} : await checkDailyLimit(req, context);
       const res = await handleGenerate(body);
       await recordTest();
       return res;

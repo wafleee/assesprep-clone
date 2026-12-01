@@ -1,10 +1,18 @@
 {
   "name": "assessment-studio-netlify",
-  "version": "2.0.0",
+  "version": "1.0.0",
   "private": true,
-  "description": "Assessment Studio on Netlify Functions and Gemini",
+  "description": "Assessment Studio deployed with Netlify Functions and Gemini",
   "type": "module",
+  "scripts": {
+    "netlify:dev": "netlify dev",
+    "start:local": "node server.cjs"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^11.1.0"
+  },
   "engines": {
-    "node": ">=20"
+    "node": ">=18"
   }
 }
+

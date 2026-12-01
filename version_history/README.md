@@ -28,7 +28,8 @@ To open an old version, download its folder and open `public/index.html` (or `in
 | `assessment_studio_v20_2026-12-01_version_2.1` | 1 Dec | GitHub `9f039ba` | Version 2.1: NVIDIA AI added with Gemini as backup; it waits and retries when busy; tables and maths show properly; daily limit per student; automatic tests. |
 | `assessment_studio_v21_2026-12-01_version_2.2_ins` | 1 Dec | GitHub `825c5f5` | Version 2.2: new subject Individuals & Societies. |
 | `assessment_studio_v22_2026-12-01_version_2.3_multiple_criteria` | 1 Dec | GitHub, this version | Version 2.3: you can pick several criteria at once. The AI shares the questions out between them, each question shows which criterion it tests, and marking uses that criterion. |
-| `assessment_studio_v23_2026-12-01_version_2.4_faster_generation` | 1 Dec | GitHub, this version | Version 2.4: tests are written in small parts at the same time, and marking is done in small batches, so no request runs past Netlify's time limit (the "took too long, try again" error with NVIDIA). Same as the live site today. |
+| `assessment_studio_v23_2026-12-01_version_2.4_faster_generation` | 1 Dec | GitHub, this version | Version 2.4: tests are written in small parts at the same time, and marking is done in small batches, so no request runs past Netlify's time limit (the "took too long, try again" error with NVIDIA). |
+| `assessment_studio_v24_2026-12-01_version_2.4.1_nvidia_speed_fix` | 1 Dec | GitHub, this version | Version 2.4.1: NVIDIA's reasoning models were "thinking" silently for over 23 seconds before answering. The site now asks them to skip that step (3 questions went from timing out to 4.4 seconds on the live site), and a slow model leaves time for the backup. Same as the live site today. |
 
 ## Notes on accuracy
 

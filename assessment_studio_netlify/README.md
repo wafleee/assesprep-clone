@@ -39,8 +39,13 @@ Check NVIDIA's current terms: the free API is offered for development and testin
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `DAILY_TEST_LIMIT` | `25` | Tests one visitor (by IP address) can generate per day, reset at midnight UTC. `0` turns the limit off. Marking is never limited. Counts are kept in Netlify Blobs, with the IP stored only as a hash. |
+| `FUNCTION_TIMEOUT_SECONDS` | `26` | How long Netlify lets the function run on your plan. The function stops about 3 s before it, so students get a clear message instead of a timeout. Raise it only if your Netlify plan allows longer functions. |
 | `ASSESSMENT_AI_ENABLED` | `true` | `false` switches generation and marking off for everyone. |
 | `GEMINI_API_ENDPOINT`, `NVIDIA_API_ENDPOINT` | official URLs | Only change for testing. |
+
+## Speed
+
+A test is written in parts of up to 3 questions, requested at the same time, and written answers are marked in batches of up to 4. Each request then finishes well inside Netlify's time limit, and a 15-question test takes about as long as a 3-question one. A part that fails is retried once; the test starts if at least half the questions arrived. A test made in parts counts once toward `DAILY_TEST_LIMIT`.
 
 ## API
 

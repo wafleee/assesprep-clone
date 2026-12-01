@@ -782,7 +782,7 @@ async function postJson(url, body, signal) {
   let data;
   try { data = JSON.parse(raw); }
   catch { throw new Error(res.status === 504 || res.status === 502 ? 'The server took too long to answer. Try again, or ask for fewer questions.' : `The server sent an unexpected response (HTTP ${res.status}).`); }
-  if (!res.ok) throw new Error(data.error || `Request failed (HTTP ${res.status}).`);
+  if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (HTTP ${res.status}).`), { status: res.status });
   return data;
 }
 function setGenState(state, message, detail) {
@@ -809,25 +809,49 @@ async function generate() {
   err.classList.add('hidden');
   $('genOverlay').classList.remove('hidden');
   setGenState('loading', 'Reading your topic…');
-  const steps = ['Reading your topic…', `Writing ${config.count} ${config.subjectName} questions…`, 'Writing mark schemes…', 'Checking the questions…', 'Almost there…'];
+  // Ask for the test in small parts at the same time, so each request finishes well inside the server's time limit.
+  const sizes = partSizes(config.count);
+  let done = 0;
   const started = Date.now();
   clearInterval(genTimer);
   genTimer = setInterval(() => {
     const s = (Date.now() - started) / 1000;
-    $('genText').textContent = steps[Math.min(steps.length - 1, Math.floor(s / 4))];
+    $('genText').textContent = sizes.length > 1
+      ? `Writing ${config.count} ${config.subjectName} questions… (${done} of ${sizes.length} parts ready)`
+      : s < 4 ? 'Reading your topic…' : `Writing ${config.count} ${config.subjectName} questions…`;
     $('genElapsed').textContent = `${Math.floor(s)} s`;
   }, 500);
   genController = new AbortController();
-  try {
-    const data = await postJson('/api/generate', config, genController.signal);
+  const signal = genController.signal;
+  const askPart = async (count, part) => {
+    const body = { ...config, count, part, parts: sizes.length };
+    try { return await postJson('/api/generate', body, signal); }
+    catch (e) {
+      if (e.name === 'AbortError' || e.status === 429) throw e;
+      return await postJson('/api/generate', body, signal); // one retry per part
+    }
+  };
+  const results = await Promise.allSettled(sizes.map((n, i) => askPart(n, i).then(r => { done++; return r; })));
+  if (signal.aborted) return;
+  const seen = new Set();
+  const questions = results.filter(r => r.status === 'fulfilled').flatMap(r => r.value.questions || [])
+    .filter(q => { const k = q.text.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 80); if (seen.has(k)) return false; seen.add(k); return true; })
+    .map((q, i) => ({ ...q, id: String(i + 1) }));
+  // Start if at least half the questions arrived; otherwise show the first error.
+  if (questions.length && questions.length >= Math.ceil(config.count / 2)) {
     clearInterval(genTimer);
     $('genOverlay').classList.add('hidden');
-    startAttempt(config, data.questions);
-  } catch (e) {
-    if (e.name === 'AbortError') return;
-    const [msg, detail] = splitDetail(e.message);
-    setGenState('error', msg, detail);
+    startAttempt(config, questions);
+    return;
   }
+  const failed = results.find(r => r.status === 'rejected');
+  const [msg, detail] = splitDetail(failed ? failed.reason.message : 'The AI returned too few questions. Try again.');
+  setGenState('error', msg, detail);
+}
+// 5 → [3, 2], 7 → [3, 2, 2], 10 → [3, 3, 2, 2], 15 → [3, 3, 3, 3, 3]
+function partSizes(count) {
+  const parts = Math.ceil(count / 3);
+  return Array.from({ length: parts }, (_, i) => Math.floor(count / parts) + (i < count % parts ? 1 : 0));
 }
 function splitDetail(message) {
   const m = /^(.*?)\s*\((.*)\)$/s.exec(message);
@@ -1119,18 +1143,24 @@ async function markWritten() {
   if (!pending.length) { attempt.aiStatus = 'done'; save(); renderReview(); return; }
   attempt.aiStatus = 'pending'; attempt.aiError = '';
   renderReview();
-  try {
-    const c = attempt.config;
-    const data = await postJson('/api/review', {
-      config: { subject: c.subject, subjectName: c.subjectName, grade: c.grade, criterion: c.criterion, criterionName: c.criterionName, criteria: c.criteria },
-      items: pending.map(({ q, i }) => ({ id: q.id, type: q.type, criterion: q.criterion || '', question: q.text, marks: q.marks, markScheme: q.explanation, studentAnswer: answerText(attempt.answers[i].html) })),
-      documents: c.documents,
-    });
-    for (const r of data.results) attempt.marks[r.id] = r;
-    attempt.aiStatus = 'done';
-  } catch (e) {
+  const c = attempt.config;
+  const items = pending.map(({ q, i }) => ({ id: q.id, type: q.type, criterion: q.criterion || '', question: q.text, marks: q.marks, markScheme: q.explanation, studentAnswer: answerText(attempt.answers[i].html) }));
+  // Mark in batches of up to 4 answers at the same time, so no single request runs into the time limit.
+  const batches = [];
+  for (let k = 0; k < items.length; k += 4) batches.push(items.slice(k, k + 4));
+  const results = await Promise.allSettled(batches.map(batch => postJson('/api/review', {
+    config: { subject: c.subject, subjectName: c.subjectName, grade: c.grade, criterion: c.criterion, criterionName: c.criterionName, criteria: c.criteria },
+    items: batch,
+    documents: c.documents,
+  })));
+  for (const r of results) if (r.status === 'fulfilled') for (const m of r.value.results) attempt.marks[m.id] = m;
+  const failed = results.find(r => r.status === 'rejected');
+  if (failed) {
+    // Answers that were marked keep their marks; "Try again" marks only the rest.
     attempt.aiStatus = 'error';
-    attempt.aiError = splitDetail(e.message)[0];
+    attempt.aiError = splitDetail(failed.reason.message)[0];
+  } else {
+    attempt.aiStatus = 'done';
   }
   save();
   renderReview();

@@ -925,20 +925,31 @@ async function generate() {
   setGenState('loading', 'Reading your topic…');
   // Ask for the test in small parts at the same time, so each request finishes well inside the server's time limit.
   const sizes = partSizes(config.count);
-  let done = 0;
+  let done = 0, planning = false;
   const started = Date.now();
   clearInterval(genTimer);
   genTimer = setInterval(() => {
     const s = (Date.now() - started) / 1000;
-    $('genText').textContent = sizes.length > 1
+    $('genText').textContent = planning ? 'Planning the questions…' : sizes.length > 1
       ? `Writing ${config.count} ${config.subjectName} questions… (${done} of ${sizes.length} parts ready)`
       : s < 4 ? 'Reading your topic…' : `Writing ${config.count} ${config.subjectName} questions…`;
     $('genElapsed').textContent = `${Math.floor(s)} s`;
   }, 500);
   genController = new AbortController();
   const signal = genController.signal;
+  // For a test in several parts, first get a plan of distinct things to test and give each part its own share,
+  // so the parts can't repeat each other. Without a plan the parts still work, just less strictly.
+  let focus = null;
+  if (sizes.length > 1) {
+    planning = true;
+    try { focus = (await postJson('/api/plan', config, signal)).focus; }
+    catch (e) { if (e.name === 'AbortError') return; if (e.status === 429) { const [m, d] = splitDetail(e.message); return setGenState('error', m, d); } }
+    planning = false;
+  }
+  const starts = sizes.map((_, i) => sizes.slice(0, i).reduce((a, b) => a + b, 0));
   const askPart = async (count, part) => {
-    const body = { ...config, count, part, parts: sizes.length };
+    const share = focus?.slice(starts[part], starts[part] + count);
+    const body = { ...config, count, part, parts: sizes.length, ...(share?.length === count ? { focus: share } : {}) };
     try { return await postJson('/api/generate', body, signal); }
     catch (e) {
       if (e.name === 'AbortError' || e.status === 429) throw e;

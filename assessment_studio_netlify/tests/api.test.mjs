@@ -280,3 +280,23 @@ test('a slow first model leaves time for the backup model', async () => {
   assert.equal(res.status, 200, JSON.stringify(data));
   assert.match(data.modelUsed, /fast-model/);
 });
+
+test('plan: returns distinct focus points, spread over the topic', async () => {
+  process.env.GEMINI_API_KEY = 'g';
+  script.push(gemini('{"focus":["Definition of a scalar quantity","Definition of a scalar quantity","Definition of momentum","Definition of specific latent heat","Definition of convection"]}'));
+  const { status, data } = await post('/plan', { ...config, prompt: 'Definitions only from this syllabus: ...', count: 5 });
+  assert.equal(status, 200);
+  assert.deepEqual(data.focus, ['Definition of a scalar quantity', 'Definition of momentum', 'Definition of specific latent heat', 'Definition of convection']);
+  assert.match(calls[0].body.systemInstruction.parts[0].text, /exactly 5 different things.*No two items may overlap/s);
+  assert.ok(calls[0].body.generationConfig.responseJsonSchema.properties.focus);
+});
+
+test('generate with focus points writes one question per point', async () => {
+  process.env.GEMINI_API_KEY = 'g';
+  script.push(gemini('{"questions":[{"type":"Long answer","text":"Define momentum.","options":[],"correct":[]},{"type":"Long answer","text":"Define convection.","options":[],"correct":[]}]}'));
+  const { status } = await post('/generate', { ...config, count: 2, part: 1, parts: 4, focus: ['Definition of momentum', 'Definition of convection'] });
+  assert.equal(status, 200);
+  const u = calls[0].body.contents[0].parts[0].text;
+  assert.match(u, /one question for each focus point below[\s\S]*1\. Definition of momentum\n2\. Definition of convection/);
+  assert.doesNotMatch(u, /split the topic/);
+});

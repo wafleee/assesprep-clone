@@ -164,11 +164,16 @@ async function callGemini(ps, model, { system, user, schema, shape }, timeoutMs,
 }
 
 // NVIDIA NIM (and other OpenAI-compatible APIs).
+// Reasoning models (Nemotron, DeepSeek, Qwen) "think" silently before answering, which can take longer than
+// Netlify allows. Ask them not to; NVIDIA_THINKING=on turns this off.
+const thinkingOff = () => String(process.env.NVIDIA_THINKING || '').toLowerCase() !== 'on';
+
 async function callOpenAICompatible(ps, model, { system, user, shape }, timeoutMs, jsonMode) {
+  const noThink = jsonMode && thinkingOff() && /nemotron|qwen/i.test(model) ? '/no_think\n' : '';
   const body = {
     model,
     messages: [
-      { role: 'system', content: `${system}\n\nReturn only JSON in this shape, with no other text and no Markdown code fence:\n${shape}` },
+      { role: 'system', content: `${noThink}${system}\n\nReturn only JSON in this shape, with no other text and no Markdown code fence:\n${shape}` },
       { role: 'user', content: user },
     ],
     temperature: 0.6,
@@ -176,6 +181,8 @@ async function callOpenAICompatible(ps, model, { system, user, shape }, timeoutM
     stream: false,
   };
   if (jsonMode) body.response_format = { type: 'json_object' };
+  // Extra request settings are only sent on the first try; a model that rejects them is asked again without them.
+  if (jsonMode && thinkingOff()) body.chat_template_kwargs = { enable_thinking: false, thinking: false };
   const res = await fetch(`${ps.endpoint}/chat/completions`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'application/json', authorization: `Bearer ${ps.apiKey}` },
@@ -217,14 +224,17 @@ async function callAI(request) {
         const remaining = deadline - Date.now();
         if (remaining < 3000) break;
         try {
-          const out = await callModel(ps, model, request, Math.min(remaining, PER_MODEL_TIMEOUT_MS));
+          // Leave time for the models after this one: a slow first model gets about 60% of what is left.
+          const attemptsLeft = chain.slice(chain.indexOf(ps)).reduce((n, p, k) => n + (k === 0 ? p.models.length - p.models.indexOf(model) : p.models.length), 0);
+          const slice = attemptsLeft > 1 ? Math.max(8000, Math.round(remaining * 0.6)) : remaining;
+          const out = await callModel(ps, model, request, Math.min(remaining, slice, PER_MODEL_TIMEOUT_MS));
           if (out.truncated) {
             truncated = true;
             failures.push(`${ps.label} ${model}: answer was cut off`);
             break;
           }
           try {
-            return { data: parseModelJson(out.text), model: `${ps.label} · ${model}` };
+            return { data: parseModelJson(out.text), model: `${ps.label} · ${model}`, ms: Date.now() - (deadline - TOTAL_BUDGET_MS) };
           } catch (e) {
             logBadOutput(ps, model, out.text, e);
             failures.push(`${ps.label} ${model}: unreadable answer`);
@@ -505,14 +515,14 @@ Extra instructions (format and style only, they do not widen the topic): ${p.ext
 
 Source documents. Use only the parts relevant to the topic:${docs}` : ''}`;
 
-  const { data, model } = await callAI({ system, user, schema: QUESTIONS_SCHEMA, shape: QUESTIONS_SHAPE });
+  const { data, model, ms } = await callAI({ system, user, schema: QUESTIONS_SCHEMA, shape: QUESTIONS_SHAPE });
   const questions = (Array.isArray(data.questions) ? data.questions : [])
     .slice(0, count)
     .map((q, i) => ({ ...normalizeQuestion(q, i, p.qtype), criterion: questionCriterion(q, criteria) }))
     .filter(q => q.text.length >= 8)
     .map((q, i) => ({ ...q, id: String(i + 1) }));
   if (!questions.length) throw new HttpError('The AI returned no usable questions. Try rewording the topic.', 502);
-  return json({ questions, modelUsed: model });
+  return json({ questions, modelUsed: model, ms });
 }
 
 async function handleReview(p) {
@@ -539,7 +549,7 @@ Return one result per item, using the same id.`;
   const docs = documentsText(p.documents, 20000);
   const user = JSON.stringify({ items }) + (docs ? `\n\nSource documents the questions were based on:${docs}` : '');
 
-  const { data, model } = await callAI({ system, user, schema: REVIEW_SCHEMA, shape: REVIEW_SHAPE });
+  const { data, model, ms } = await callAI({ system, user, schema: REVIEW_SCHEMA, shape: REVIEW_SHAPE });
   const RESULTS = ['Correct', 'Partially correct', 'Needs improvement', 'Not answered'];
   const byId = new Map((Array.isArray(data.results) ? data.results : []).map(r => [String(r?.id), r]));
   const results = items.map((it, idx) => {
@@ -554,7 +564,7 @@ Return one result per item, using the same id.`;
       improvement: String(r.improvement || ''),
     };
   });
-  return json({ results, modelUsed: model });
+  return json({ results, modelUsed: model, ms });
 }
 
 export default async function handler(req, context) {

@@ -254,3 +254,29 @@ test('a slow model gives a clear timeout message inside the function time limit'
   assert.match(data.error, /took too long/);
   assert.ok(Date.now() - t < 11000, `stopped after ${Date.now() - t} ms`);
 });
+
+test('NVIDIA: thinking switched off for reasoning models, dropped if the model rejects it', async () => {
+  process.env.AI_PROVIDER = 'nvidia'; process.env.NVIDIA_API_KEY = 'k'; process.env.NVIDIA_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
+  script.push({ status: 400, body: { detail: 'unknown field chat_template_kwargs' } });
+  script.push(nvidia('{"questions":[{"type":"Long answer","text":"Explain why ice floats.","options":[],"correct":[]}]}'));
+  const { status, data } = await post('/generate', config);
+  assert.equal(status, 200);
+  assert.deepEqual(calls[0].body.chat_template_kwargs, { enable_thinking: false, thinking: false });
+  assert.match(calls[0].body.messages[0].content, /^\/no_think\n/);
+  assert.equal(calls[1].body.chat_template_kwargs, undefined);
+  assert.doesNotMatch(calls[1].body.messages[0].content, /no_think/);
+  assert.equal(typeof data.ms, 'number');
+});
+
+test('a slow first model leaves time for the backup model', async () => {
+  process.env.FUNCTION_TIMEOUT_SECONDS = '16';
+  const { default: fresh } = await import('../netlify/functions/api.mjs?share');
+  delete process.env.FUNCTION_TIMEOUT_SECONDS;
+  process.env.AI_PROVIDER = 'nvidia'; process.env.NVIDIA_API_KEY = 'k'; process.env.NVIDIA_MODEL = 'slow-model'; process.env.NVIDIA_FALLBACK_MODELS = 'fast-model';
+  script.push({ delay: 20000, body: {} });
+  script.push(nvidia('{"questions":[{"type":"Long answer","text":"Explain why ice floats.","options":[],"correct":[]}]}'));
+  const res = await fresh(new Request('http://site/api/generate', { method: 'POST', body: JSON.stringify(config) }), {});
+  const data = await res.json();
+  assert.equal(res.status, 200, JSON.stringify(data));
+  assert.match(data.modelUsed, /fast-model/);
+});

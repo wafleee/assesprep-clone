@@ -1,11 +1,16 @@
-const ENDPOINT = (process.env.GEMINI_API_ENDPOINT || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/$/, '');
+import { createHash } from 'node:crypto';
+
 // Netlify stops synchronous functions at 60 s; leave room to send the error back.
 const TOTAL_BUDGET_MS = 54000;
 const PER_MODEL_TIMEOUT_MS = 40000;
+// After a "too many requests" answer, wait this long (at most) and try the same model once more.
+const RATE_LIMIT_WAIT_MS = 2500;
+const MAX_OUTPUT_TOKENS = 8192;
 
 const QUESTION_TYPES = ['Long answer', 'MCQ', 'MCQ Multiple', 'True / False', 'Fill in the blanks', 'Question with sub-parts'];
 const CHOICE_TYPES = ['MCQ', 'MCQ Multiple', 'True / False'];
 const LANGUAGE_SUBJECTS = ['HINDI', 'SPANISH', 'FRENCH'];
+const BUSY_MESSAGE = 'Lots of students are generating tests right now. Wait a minute and try again.';
 
 const QUESTIONS_SCHEMA = {
   type: 'object',
@@ -16,7 +21,7 @@ const QUESTIONS_SCHEMA = {
         type: 'object',
         properties: {
           type: { type: 'string', enum: QUESTION_TYPES },
-          text: { type: 'string', description: 'Complete student-facing question. Use $...$ for maths.' },
+          text: { type: 'string', description: 'Complete student-facing question. Use $...$ for maths and Markdown tables for data.' },
           options: { type: 'array', items: { type: 'string' }, description: 'Answer options for MCQ, MCQ Multiple and True / False. Empty for written questions.' },
           correct: { type: 'array', items: { type: 'integer' }, description: 'Zero-based indexes of the correct options. Empty for written questions.' },
           marks: { type: 'integer', minimum: 1, maximum: 12 },
@@ -50,6 +55,10 @@ const REVIEW_SCHEMA = {
   required: ['results'],
 };
 
+// Shown to models that have no schema mode (NVIDIA NIM), and to Gemini when it falls back to plain text.
+const QUESTIONS_SHAPE = `{"questions":[{"type":"one of: ${QUESTION_TYPES.join(' | ')}","text":"...","options":["..."],"correct":[0],"marks":4,"explanation":"..."}]}`;
+const REVIEW_SHAPE = '{"results":[{"id":"1","score":2,"result":"Correct | Partially correct | Needs improvement | Not answered","feedback":"...","improvement":"..."}]}';
+
 class HttpError extends Error {
   constructor(message, status) {
     super(message);
@@ -64,77 +73,259 @@ function json(data, status = 200) {
   });
 }
 
-function modelChain() {
-  const list = value => String(value || '').split(',').map(s => s.trim()).filter(Boolean);
-  const primary = list(process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite');
-  const fallbacks = list(process.env.GEMINI_FALLBACK_MODELS ?? 'gemini-3.8-flash');
-  return [...new Set([...primary, ...fallbacks])];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const list = value => String(value || '').split(',').map(s => s.trim()).filter(Boolean);
+
+/* ---------- Providers ---------- */
+
+function providerSettings(name) {
+  if (name === 'nvidia') {
+    return {
+      name: 'nvidia',
+      label: 'NVIDIA NIM',
+      keyVar: 'NVIDIA_API_KEY',
+      apiKey: process.env.NVIDIA_API_KEY,
+      endpoint: (process.env.NVIDIA_API_ENDPOINT || 'https://integrate.api.nvidia.com/v1').replace(/\/$/, ''),
+      models: [...new Set([...list(process.env.NVIDIA_MODEL || 'meta/llama-3.3-70b-instruct'), ...list(process.env.NVIDIA_FALLBACK_MODELS)])],
+    };
+  }
+  return {
+    name: 'gemini',
+    label: 'Gemini',
+    keyVar: 'GEMINI_API_KEY',
+    apiKey: process.env.GEMINI_API_KEY,
+    endpoint: (process.env.GEMINI_API_ENDPOINT || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/$/, ''),
+    models: [...new Set([...list(process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite'), ...list(process.env.GEMINI_FALLBACK_MODELS ?? 'gemini-3.8-flash')])],
+  };
 }
 
-// The model often writes LaTeX with single backslashes inside JSON strings, so \text parses as a tab plus "ext"
-// and \, fails to parse. Double any backslash that starts a LaTeX command rather than a real JSON escape.
-const LATEX_AFTER_N = /^(?:eq|abla|ot|u|eg|ewline|leq|geq)(?![a-zA-Z])/;
-function parseModelJson(text) {
-  return JSON.parse(text.replace(/\\(u[0-9a-fA-F]{4}|[\s\S])/g, (m, c, i) => {
-    if (c.length > 1 || c === '\\' || c === '"' || c === '/') return m;
-    const next = text.slice(i + 2, i + 10);
-    if ('tbfr'.includes(c)) return /^[a-zA-Z]/.test(next) ? '\\' + m : m;
-    if (c === 'n') return LATEX_AFTER_N.test(next) ? '\\' + m : m;
-    return '\\' + m;
-  }));
+function activeProviderName() {
+  const wanted = String(process.env.AI_PROVIDER || '').trim().toLowerCase();
+  if (wanted === 'nvidia' || wanted === 'gemini') return wanted;
+  // No choice made: use whichever key is set, preferring Gemini.
+  return !process.env.GEMINI_API_KEY && process.env.NVIDIA_API_KEY ? 'nvidia' : 'gemini';
 }
 
-async function callGemini({ system, user, schema }) {
+// The chosen provider first, then the other one as a backup if it has a key.
+function providerChain() {
+  const active = activeProviderName();
+  const backup = active === 'gemini' ? 'nvidia' : 'gemini';
+  return [providerSettings(active), providerSettings(backup)].filter((p, i) => i === 0 || p.apiKey);
+}
+
+class ProviderError extends Error {
+  constructor(message, { status = 0, retryAfterMs = 0, kind = 'error' } = {}) {
+    super(message);
+    this.status = status;
+    this.retryAfterMs = retryAfterMs;
+    this.kind = kind; // 'busy' | 'auth' | 'truncated' | 'unreadable' | 'timeout' | 'error'
+  }
+}
+
+function retryAfterMs(res) {
+  const s = Number(res.headers.get('retry-after'));
+  return Number.isFinite(s) && s > 0 ? s * 1000 : 0;
+}
+
+async function httpFailure(res, raw) {
+  let detail = '';
+  try { const d = JSON.parse(raw); detail = d.error?.message || d.detail || d.message || (typeof d.error === 'string' ? d.error : ''); } catch {}
+  const status = res.status;
+  const kind = status === 401 || status === 403 ? 'auth' : status === 429 || status === 503 || status === 502 || status === 504 ? 'busy' : 'error';
+  return new ProviderError(`HTTP ${status}${detail ? ` (${String(detail).slice(0, 120)})` : ''}`, { status, retryAfterMs: retryAfterMs(res), kind });
+}
+
+async function callGemini(ps, model, { system, user, schema, shape }, timeoutMs, jsonMode) {
+  const generationConfig = { maxOutputTokens: MAX_OUTPUT_TOKENS };
+  if (jsonMode) Object.assign(generationConfig, { responseMimeType: 'application/json', responseJsonSchema: schema });
+  // Lite models default to minimal thinking; larger ones default to medium, which is slow.
+  if (!/lite/i.test(model)) generationConfig.thinkingConfig = { thinkingLevel: 'LOW' };
+  const res = await fetch(`${ps.endpoint}/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': ps.apiKey },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: jsonMode ? system : `${system}\n\nReturn only JSON in this shape, with no other text:\n${shape}` }] },
+      contents: [{ role: 'user', parts: [{ text: user }] }],
+      generationConfig,
+    }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const raw = await res.text();
+  if (!res.ok) throw await httpFailure(res, raw);
+  let data;
+  try { data = JSON.parse(raw); } catch { throw new ProviderError('unreadable response', { kind: 'unreadable' }); }
+  const cand = data.candidates?.[0];
+  if (!cand) throw new ProviderError(`no answer${data.promptFeedback?.blockReason ? ` (blocked: ${data.promptFeedback.blockReason})` : ''}`);
+  const text = cand.content?.parts?.filter(p => !p.thought).map(p => p.text || '').join('') || '';
+  return { text, truncated: cand.finishReason === 'MAX_TOKENS' };
+}
+
+// NVIDIA NIM (and other OpenAI-compatible APIs).
+async function callOpenAICompatible(ps, model, { system, user, shape }, timeoutMs, jsonMode) {
+  const body = {
+    model,
+    messages: [
+      { role: 'system', content: `${system}\n\nReturn only JSON in this shape, with no other text and no Markdown code fence:\n${shape}` },
+      { role: 'user', content: user },
+    ],
+    temperature: 0.6,
+    max_tokens: MAX_OUTPUT_TOKENS,
+    stream: false,
+  };
+  if (jsonMode) body.response_format = { type: 'json_object' };
+  const res = await fetch(`${ps.endpoint}/chat/completions`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json', authorization: `Bearer ${ps.apiKey}` },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const raw = await res.text();
+  if (!res.ok) throw await httpFailure(res, raw);
+  let data;
+  try { data = JSON.parse(raw); } catch { throw new ProviderError('unreadable response', { kind: 'unreadable' }); }
+  const choice = data.choices?.[0];
+  if (!choice) throw new ProviderError('no answer');
+  return { text: String(choice.message?.content || ''), truncated: choice.finish_reason === 'length' };
+}
+
+async function callModel(ps, model, request, timeoutMs) {
+  const fn = ps.name === 'nvidia' ? callOpenAICompatible : callGemini;
+  try {
+    return await fn(ps, model, request, timeoutMs, true);
+  } catch (e) {
+    // Some models reject JSON mode with HTTP 400. Ask again without it; the prompt still asks for JSON.
+    if (e instanceof ProviderError && e.status === 400) return await fn(ps, model, request, timeoutMs, false);
+    throw e;
+  }
+}
+
+async function callAI(request) {
   if (process.env.ASSESSMENT_AI_ENABLED === 'false') throw new HttpError('AI generation is switched off for this site.', 503);
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new HttpError('GEMINI_API_KEY is not set in Netlify.', 500);
+  const chain = providerChain();
+  if (!chain[0].apiKey) throw new HttpError(`${chain[0].keyVar} is not set in Netlify.`, 500);
 
   const deadline = Date.now() + TOTAL_BUDGET_MS;
   const failures = [];
-  for (const model of modelChain()) {
-    const remaining = deadline - Date.now();
-    if (remaining < 3000) break;
-    const generationConfig = { responseMimeType: 'application/json', responseJsonSchema: schema };
-    // Lite models default to minimal thinking; larger ones default to medium, which is slow.
-    if (!/lite/i.test(model)) generationConfig.thinkingConfig = { thinkingLevel: 'LOW' };
-    let res;
-    try {
-      res = await fetch(`${ENDPOINT}/models/${encodeURIComponent(model)}:generateContent`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: system }] },
-          contents: [{ role: 'user', parts: [{ text: user }] }],
-          generationConfig,
-        }),
-        signal: AbortSignal.timeout(Math.min(remaining, PER_MODEL_TIMEOUT_MS)),
-      });
-    } catch (e) {
-      failures.push(`${model}: ${e.name === 'TimeoutError' ? 'timed out' : 'network error'}`);
-      continue;
-    }
-    const raw = await res.text();
-    if (res.status === 401 || res.status === 403) throw new HttpError('The Gemini API key was rejected. Check GEMINI_API_KEY in Netlify.', 500);
-    if (!res.ok) {
-      let detail = '';
-      try { detail = JSON.parse(raw).error?.message || ''; } catch {}
-      failures.push(`${model}: HTTP ${res.status}${detail ? ` (${detail.slice(0, 120)})` : ''}`);
-      continue;
-    }
-    try {
-      const data = JSON.parse(raw);
-      const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
-      return { data: parseModelJson(text), model };
-    } catch {
-      failures.push(`${model}: unreadable response`);
+  let busy = false, truncated = false, authFailed = null;
+  for (const ps of chain) {
+    for (const model of ps.models) {
+      let waited = false;
+      while (true) {
+        const remaining = deadline - Date.now();
+        if (remaining < 3000) break;
+        try {
+          const out = await callModel(ps, model, request, Math.min(remaining, PER_MODEL_TIMEOUT_MS));
+          if (out.truncated) {
+            truncated = true;
+            failures.push(`${ps.label} ${model}: answer was cut off`);
+            break;
+          }
+          try {
+            return { data: parseModelJson(out.text), model: `${ps.label} · ${model}` };
+          } catch (e) {
+            logBadOutput(ps, model, out.text, e);
+            failures.push(`${ps.label} ${model}: unreadable answer`);
+            break;
+          }
+        } catch (e) {
+          if (!(e instanceof ProviderError)) {
+            const timedOut = e.name === 'TimeoutError' || e.name === 'AbortError';
+            failures.push(`${ps.label} ${model}: ${timedOut ? 'timed out' : 'network error'}`);
+            break;
+          }
+          if (e.kind === 'auth') {
+            authFailed ??= ps;
+            console.error(`[ai] ${ps.label} rejected the API key (${e.message}). Check ${ps.keyVar}.`);
+            failures.push(`${ps.label}: API key rejected`);
+            break;
+          }
+          if (e.kind === 'busy') {
+            busy = true;
+            // Per-minute limits reset quickly: wait briefly and give this model one more chance.
+            const wait = Math.min(e.retryAfterMs || RATE_LIMIT_WAIT_MS, RATE_LIMIT_WAIT_MS);
+            if (e.status === 429 && !waited && deadline - Date.now() > wait + 8000) {
+              waited = true;
+              await sleep(wait);
+              continue;
+            }
+          }
+          failures.push(`${ps.label} ${model}: ${e.message}`);
+          break;
+        }
+      }
+      if (authFailed === ps) break; // other models on the same key will fail the same way
     }
   }
-  const busy = failures.some(f => / HTTP (429|503)/.test(f));
-  throw new HttpError(
-    `${busy ? 'Gemini is busy or rate-limited right now. Wait a moment and try again.' : 'Gemini could not complete the request.'} (${failures.join(' | ') || 'no models tried'})`,
-    503,
-  );
+  const detail = failures.join(' | ') || 'no models tried';
+  console.error(`[ai] all models failed: ${detail}`);
+  if (authFailed && authFailed === chain[0] && !busy) throw new HttpError(`The ${authFailed.label} API key was rejected. Check ${authFailed.keyVar} in Netlify. (${detail})`, 500);
+  if (busy) throw new HttpError(`${BUSY_MESSAGE} (${detail})`, 503);
+  if (truncated) throw new HttpError(`The AI's answer was too long and got cut off. Ask for fewer questions or a shorter topic. (${detail})`, 502);
+  throw new HttpError(`The AI could not complete the request. Try again. (${detail})`, 503);
 }
+
+function logBadOutput(ps, model, text, err) {
+  const pos = Number(/position (\d+)/.exec(err.message)?.[1]);
+  const around = Number.isFinite(pos) ? text.slice(Math.max(0, pos - 200), pos + 200) : text.slice(0, 400);
+  console.error(`[ai] ${ps.label} ${model} returned JSON that could not be read: ${err.message}\n--- around the error ---\n${around}`);
+}
+
+/* ---------- Reading the model's JSON ---------- */
+
+// Words that, after a backslash, mean a LaTeX command rather than a JSON escape (\frac is not form-feed + "rac").
+const LATEX_AFTER_N = /^(?:eq|abla|ot|u|eg|ewline|leq|geq|exists|ormalsize|atural|parallel|left|right)(?![a-zA-Z])/;
+
+// Make the model's text valid JSON without changing what it meant:
+// - LaTeX written with single backslashes (\frac, \times, \theta, \,) keeps its backslash,
+// - raw line breaks and tabs inside strings become \n and \t,
+// - code fences, <think> blocks and any text around the JSON are dropped.
+function repairJsonText(text) {
+  let s = String(text || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(s);
+  if (fence) s = fence[1].trim();
+  const start = s.search(/[{[]/);
+  if (start > 0) s = s.slice(start);
+  const end = Math.max(s.lastIndexOf('}'), s.lastIndexOf(']'));
+  if (end >= 0) s = s.slice(0, end + 1);
+
+  let out = '', inString = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (!inString) { if (ch === '"') inString = true; out += ch; continue; }
+    if (ch === '"') { inString = false; out += ch; continue; }
+    if (ch === '\n') { out += '\\n'; continue; }
+    if (ch === '\r') continue;
+    if (ch === '\t') { out += '\\t'; continue; }
+    if (ch < ' ') continue;
+    if (ch !== '\\') { out += ch; continue; }
+    const c = s[i + 1];
+    if (c === undefined) { out += '\\\\'; continue; }
+    if (c === 'u' && /^[0-9a-fA-F]{4}$/.test(s.slice(i + 2, i + 6))) { out += s.slice(i, i + 6); i += 5; continue; }
+    if (c === '\\' || c === '"' || c === '/') { out += ch + c; i++; continue; }
+    const next = s.slice(i + 2, i + 12);
+    let latex;
+    if ('tbfr'.includes(c)) latex = /^[a-zA-Z]/.test(next);
+    else if (c === 'n') latex = LATEX_AFTER_N.test(next);
+    else latex = true; // \, \$ \( \alpha ... are never JSON escapes
+    out += latex ? '\\\\' + c : ch + c;
+    i++;
+  }
+  return out;
+}
+
+function parseModelJson(text) {
+  let data;
+  try { data = JSON.parse(repairJsonText(text)); }
+  catch (e) {
+    // Older behaviour as a last resort: parse the text as the model sent it.
+    try { data = JSON.parse(String(text).trim()); } catch { throw e; }
+  }
+  if (Array.isArray(data)) data = { questions: data, results: data };
+  if (data && !data.questions && data.test?.questions) data.questions = data.test.questions;
+  return data || {};
+}
+
+/* ---------- Questions ---------- */
 
 function documentsText(documents, limit) {
   let out = '';
@@ -145,26 +336,103 @@ function documentsText(documents, limit) {
   return out;
 }
 
+// Map loose type names ("Multiple select", "true/false", "short answer", or the whole list) to one real type.
+function canonicalType(value) {
+  const t = String(value || '').toLowerCase().replace(/[^a-z]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t) return null;
+  const exact = QUESTION_TYPES.find(q => q.toLowerCase().replace(/[^a-z]/g, ' ').replace(/\s+/g, ' ').trim() === t);
+  if (exact) return exact;
+  // The model copied the whole list of types: no usable answer.
+  if (QUESTION_TYPES.filter(q => t.includes(q.toLowerCase().split(' ')[0])).length > 2) return null;
+  if (/multi(ple)? ?(select|answer|response|correct)|select all|mcq multiple|checkbox/.test(t)) return 'MCQ Multiple';
+  if (/true|false|t f/.test(t)) return 'True / False';
+  if (/mcq|multiple choice|choice|single/.test(t)) return 'MCQ';
+  if (/blank|fill|cloze|gap/.test(t)) return 'Fill in the blanks';
+  if (/sub ?part|parts|structured|multi ?part/.test(t)) return 'Question with sub-parts';
+  if (/long|short|written|essay|extended|open|calculation|explain/.test(t)) return 'Long answer';
+  return null;
+}
+
+const OPTION_PREFIX = /^\s*(?:\(?[A-Ha-h][.):]|\(?[A-Ha-h]\))\s+/;
+
+// Turn an answer given as an index, a letter ("B"), the option text or a boolean into an option index.
+function optionIndex(value, options) {
+  if (typeof value === 'boolean') return options.findIndex(o => o.toLowerCase() === String(value));
+  if (typeof value === 'number') return Number.isInteger(value) ? value : -1;
+  const s = String(value ?? '').trim();
+  if (!s) return -1;
+  if (/^\d+$/.test(s)) return Number(s);
+  if (/^\(?[A-Ha-h][.)]?$/.test(s)) return 'abcdefgh'.indexOf(s.replace(/[().]/g, '').toLowerCase());
+  const plain = s.replace(OPTION_PREFIX, '').toLowerCase();
+  const byText = options.findIndex(o => o.toLowerCase() === plain);
+  if (byText >= 0) return byText;
+  if (/^(true|false)$/i.test(plain)) return options.findIndex(o => o.toLowerCase() === plain);
+  return -1;
+}
+
 function normalizeQuestion(q, i, requestedType) {
-  let type = [requestedType, q.type].find(t => QUESTION_TYPES.includes(t)) || 'Long answer';
-  let options = (q.options || []).map(String).filter(s => s.trim());
-  if (type === 'True / False') options = ['True', 'False'];
-  let correct = [...new Set((q.correct || []).map(Number))].filter(n => Number.isInteger(n) && n >= 0 && n < options.length);
+  q = q && typeof q === 'object' ? q : { text: String(q || '') };
+  const asked = QUESTION_TYPES.includes(requestedType) ? requestedType : null;
+  let type = asked || canonicalType(q.type) || canonicalType(q.questionType) || 'Long answer';
+  let options = (Array.isArray(q.options) ? q.options : q.choices || [])
+    .map(o => (o && typeof o === 'object' ? o.text ?? o.label ?? '' : String(o ?? '')).replace(OPTION_PREFIX, '').trim())
+    .filter(Boolean);
+  if (type === 'True / False' || (!asked && options.length === 2 && options.every(o => /^(true|false)$/i.test(o)))) {
+    type = 'True / False';
+    options = ['True', 'False'];
+  }
+  const rawCorrect = q.correct ?? q.correctAnswers ?? q.correct_answer ?? q.answer ?? q.answers ?? [];
+  let correct = [...new Set((Array.isArray(rawCorrect) ? rawCorrect : [rawCorrect]).map(v => optionIndex(v, options)))]
+    .filter(n => Number.isInteger(n) && n >= 0 && n < options.length)
+    .sort((a, b) => a - b);
+  // A choice type the model forgot to label: options plus a correct answer.
+  if (!asked && !CHOICE_TYPES.includes(type) && options.length >= 2 && correct.length) type = correct.length > 1 ? 'MCQ Multiple' : 'MCQ';
   if (CHOICE_TYPES.includes(type)) {
     if (options.length < 2 || correct.length === 0) type = 'Long answer';
+    else if (type === 'MCQ Multiple' && correct.length < 2 && !asked) type = 'MCQ';
     else if (type !== 'MCQ Multiple') correct = correct.slice(0, 1);
   }
   if (!CHOICE_TYPES.includes(type)) { options = []; correct = []; }
   return {
     id: String(i + 1),
     type,
-    text: String(q.text || '').trim(),
+    text: String(q.text ?? q.question ?? q.prompt ?? '').trim(),
     options,
     correct,
-    marks: Math.min(12, Math.max(1, Math.round(Number(q.marks) || 4))),
-    explanation: String(q.explanation || ''),
+    marks: Math.min(12, Math.max(1, Math.round(Number(q.marks) || (CHOICE_TYPES.includes(type) ? 1 : 4)))),
+    explanation: String(q.explanation ?? q.markScheme ?? q.mark_scheme ?? ''),
   };
 }
+
+/* ---------- Daily limit per student ---------- */
+
+// Counts generated tests per visitor per day (UTC) in Netlify Blobs. The IP address is stored only as a hash.
+// Returns a function that records one more test; it is called only after a test was generated.
+async function checkDailyLimit(req, context) {
+  const none = async () => {};
+  const limit = Number(process.env.DAILY_TEST_LIMIT ?? 25);
+  if (!Number.isFinite(limit) || limit <= 0) return none;
+  const ip = context?.ip || req.headers.get('x-nf-client-connection-ip') || req.headers.get('x-forwarded-for')?.split(',')[0].trim();
+  if (!ip) return none;
+  const day = new Date().toISOString().slice(0, 10);
+  const key = `${day}/${createHash('sha256').update(`${day}:${ip}`).digest('hex').slice(0, 32)}`;
+  let store, used;
+  try {
+    const { getStore } = await import('@netlify/blobs');
+    store = getStore('daily-limits');
+    used = Number(await store.get(key)) || 0;
+  } catch (e) {
+    // Blobs is not available (e.g. a plain local run) or failed: never block students because of it.
+    console.error(`[limit] daily limit not checked: ${e.message}`);
+    return none;
+  }
+  if (used >= limit) throw new HttpError(`You have made ${limit} tests today, which is the daily limit. It resets at midnight UTC.`, 429);
+  return async () => {
+    try { await store.set(key, String(used + 1)); } catch (e) { console.error(`[limit] could not record the test: ${e.message}`); }
+  };
+}
+
+/* ---------- Handlers ---------- */
 
 async function handleGenerate(p) {
   const grade = Math.min(12, Math.max(9, Number(p.grade) || 9));
@@ -172,7 +440,7 @@ async function handleGenerate(p) {
   const topic = String(p.prompt || '').trim();
   const isLanguage = LANGUAGE_SUBJECTS.includes(p.subject);
   const typeRule = p.qtype === 'Mixed'
-    ? 'Use a varied mix of question types.'
+    ? `Use a varied mix of question types. Each question's "type" is exactly one of: ${QUESTION_TYPES.map(t => `"${t}"`).join(', ')}.`
     : `Every question must be of type "${p.qtype}".`;
 
   const system = `You write IB MYP practice assessments for Grade ${grade} students.
@@ -183,7 +451,9 @@ Quality: each question is complete, self-contained, specific and different from 
 
 Format rules:
 - Write all maths, formulas, units and chemical notation in LaTeX, always inside $...$, e.g. $20\\,^{\\circ}\\text{C}$. Never write a LaTeX command outside $...$. Write money with an escaped dollar sign, e.g. \\$4500, never a bare $.
-- MCQ: exactly 4 plausible options, "correct" has exactly one index.
+- Data tables: write them as Markdown tables, one row per line, e.g. "| Time (s) | Distance (m) |\\n|---|---|\\n| 0 | 0 |". Maths inside a cell goes in $...$. Never use LaTeX tabular or array for tables.
+- "type" is exactly one type name from the list, never the whole list.
+- MCQ: exactly 4 plausible options, "correct" has exactly one index. Do not put letters like "A." in front of options.
 - MCQ Multiple: 4 or 5 options, "correct" has two or more indexes. Say "Select all that apply" in the text.
 - True / False: a statement to judge, options ["True","False"], "correct" is [0] or [1].
 - Fill in the blanks: show each blank as ____ in the text; the student types the missing words. options and correct are empty.
@@ -206,11 +476,12 @@ Extra instructions (format and style only, they do not widen the topic): ${p.ext
 
 Source documents. Use only the parts relevant to the topic:${docs}` : ''}`;
 
-  const { data, model } = await callGemini({ system, user, schema: QUESTIONS_SCHEMA });
-  const questions = (data.questions || [])
+  const { data, model } = await callAI({ system, user, schema: QUESTIONS_SCHEMA, shape: QUESTIONS_SHAPE });
+  const questions = (Array.isArray(data.questions) ? data.questions : [])
     .slice(0, count)
     .map((q, i) => normalizeQuestion(q, i, p.qtype))
-    .filter(q => q.text.length >= 8);
+    .filter(q => q.text.length >= 8)
+    .map((q, i) => ({ ...q, id: String(i + 1) }));
   if (!questions.length) throw new HttpError('The AI returned no usable questions. Try rewording the topic.', 502);
   return json({ questions, modelUsed: model });
 }
@@ -234,15 +505,17 @@ Return one result per item, using the same id.`;
   const docs = documentsText(p.documents, 20000);
   const user = JSON.stringify({ items }) + (docs ? `\n\nSource documents the questions were based on:${docs}` : '');
 
-  const { data, model } = await callGemini({ system, user, schema: REVIEW_SCHEMA });
-  const byId = new Map((data.results || []).map(r => [String(r.id), r]));
-  const results = items.map(it => {
-    const r = byId.get(it.id);
+  const { data, model } = await callAI({ system, user, schema: REVIEW_SCHEMA, shape: REVIEW_SHAPE });
+  const RESULTS = ['Correct', 'Partially correct', 'Needs improvement', 'Not answered'];
+  const byId = new Map((Array.isArray(data.results) ? data.results : []).map(r => [String(r?.id), r]));
+  const results = items.map((it, idx) => {
+    const r = byId.get(it.id) || (Array.isArray(data.results) && data.results.length === items.length ? data.results[idx] : null);
     if (!r) return { id: it.id, score: 0, result: 'Needs improvement', feedback: 'The reviewer skipped this answer. Run the review again.', improvement: '' };
+    const score = Math.min(it.marks, Math.max(0, Math.round(Number(r.score) * 2) / 2 || 0));
     return {
       id: it.id,
-      score: Math.min(it.marks, Math.max(0, Math.round(Number(r.score) * 2) / 2 || 0)),
-      result: r.result,
+      score,
+      result: RESULTS.includes(r.result) ? r.result : score >= it.marks ? 'Correct' : score > 0 ? 'Partially correct' : 'Needs improvement',
       feedback: String(r.feedback || ''),
       improvement: String(r.improvement || ''),
     };
@@ -250,16 +523,24 @@ Return one result per item, using the same id.`;
   return json({ results, modelUsed: model });
 }
 
-export default async function handler(req) {
+export default async function handler(req, context) {
   const route = new URL(req.url).pathname.replace(/^\/(\.netlify\/functions\/api|api)/, '');
   try {
     if (req.method !== 'POST') return json({ error: 'Not found' }, 404);
     let body;
     try { body = await req.json(); } catch { return json({ error: 'Request body was not valid JSON.' }, 400); }
-    if (route === '/generate') return await handleGenerate(body);
+    if (route === '/generate') {
+      const recordTest = await checkDailyLimit(req, context);
+      const res = await handleGenerate(body);
+      await recordTest();
+      return res;
+    }
     if (route === '/review') return await handleReview(body);
     return json({ error: 'Not found' }, 404);
   } catch (e) {
     return json({ error: e.message || String(e) }, e.status || 500);
   }
 }
+
+// Exposed for the tests in tests/.
+export const _test = { repairJsonText, parseModelJson, normalizeQuestion, canonicalType, optionIndex, providerChain };

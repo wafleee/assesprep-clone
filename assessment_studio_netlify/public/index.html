@@ -210,6 +210,11 @@ svg{flex:none}
 .feedback{margin-top:14px;padding:14px 16px;border-radius:12px;background:#fafaff;border:1px solid var(--primary-100);font-size:14px;line-height:1.6;white-space:pre-line}
 .feedback .improve{margin-top:8px;color:var(--ink-2)}
 .feedback.pending{color:var(--muted);background:#f8fafc;border-color:var(--line)}
+.rt-table-wrap{overflow-x:auto;margin:12px 0;white-space:normal}
+.rt-table{border-collapse:collapse;font-size:.92em;line-height:1.45;min-width:40%}
+.rt-table th,.rt-table td{border:1px solid var(--line-2);padding:7px 12px;text-align:center;vertical-align:middle}
+.rt-table th{background:#f1f5f9;font-weight:700}
+.rt-table tr:nth-child(even) td{background:#fafbfd}
 details.scheme{margin-top:12px}
 details.scheme summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--primary-600);list-style:none;display:inline-flex;align-items:center;gap:6px}
 details.scheme summary::-webkit-details-marker{display:none}
@@ -498,6 +503,7 @@ function renderMath(el) {
   const textNodes = () => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), out = []; while (w.nextNode()) out.push(w.currentNode); return out; };
   const outsideMath = () => textNodes().filter(n => !n.parentElement.closest('.katex'));
   for (const n of textNodes()) if (n.nodeValue.includes('\\$')) n.nodeValue = n.nodeValue.replaceAll('\\$', DOLLAR);
+  for (const n of textNodes()) if (n.nodeValue.includes('$')) n.nodeValue = protectCurrency(n.nodeValue, DOLLAR);
   if (window.renderMathInElement) renderMathInElement(el, { delimiters: [{ left: '$$', right: '$$', display: true }, { left: '\\[', right: '\\]', display: true }, { left: '\\(', right: '\\)', display: false }, { left: '$', right: '$', display: false }], preProcess: m => fixTex(m.replaceAll(DOLLAR, '\\$')), throwOnError: false });
   for (const n of outsideMath()) n.nodeValue = n.nodeValue.replace(/\\n(?!eq|abla|ot|u\b|eg|ewline)/g, '\n');
   if (window.katex) for (const n of outsideMath()) renderBareTex(n);
@@ -505,6 +511,113 @@ function renderMath(el) {
     .replaceAll(DOLLAR, '$').replace(/\\([%&#_])/g, '$1')
     .replace(/([.?!:\]]|marks?\))[ \t]+(\((?:[a-h]|i{1,3}|iv|vi{0,3}|ix|x)\)[ \t])/g, '$1\n$2');
 }
+// Some models write money as a bare $5. Treat "$" + number as money when the next "$" is not a closing maths
+// delimiter: "$5 and $10" stays text, while "$5$", "$2 + 3$" and "$3\text{ cm}$" are still maths.
+function protectCurrency(s, mark) {
+  let out = '', i = 0;
+  while (i < s.length) {
+    const j = s.indexOf('$', i);
+    if (j < 0) { out += s.slice(i); break; }
+    out += s.slice(i, j);
+    if (s[j + 1] === '$') { out += '$$'; i = j + 2; continue; }
+    const money = /^\d[\d,]*(?:\.\d+)?(?:$|[.,;:!?)\s])/.test(s.slice(j + 1)) && !/^\d[\d,]*(?:\.\d+)?\s*[-+*\/=^<>×÷]/.test(s.slice(j + 1));
+    const close = s.indexOf('$', j + 1);
+    if (money && (close < 0 || /\d/.test(s[close + 1] || ''))) { out += mark; i = j + 1; continue; }
+    if (close < 0) { out += s.slice(j); break; }
+    out += s.slice(j, close + 1);
+    i = close + 1;
+  }
+  return out;
+}
+
+/* Rich text: Markdown and LaTeX tables become HTML tables; everything else stays escaped text. */
+// Fix LaTeX that was turned into control characters before this version (\frac read as form-feed + "rac").
+function repairAiText(text) {
+  return String(text ?? '')
+    .replace(/\f/g, '\\f').replace(/\x08/g, '\\b').replace(/\v/g, '\\v')
+    .replace(/\r(?=[a-zA-Z]{2})/g, '\\r').replace(/\r/g, '')
+    .replace(/\t(?=(?:ext|extbf|imes|heta|au|an|riangle|ilde|op|o)(?![a-zA-Z]))/g, '\\t');
+}
+// Split a table row on | that are not inside $...$.
+function splitRow(line) {
+  const cells = [];
+  let cur = '', inMath = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '\\' && i + 1 < line.length) { cur += c + line[++i]; continue; }
+    if (c === '$') inMath = !inMath;
+    if (c === '|' && !inMath) { cells.push(cur); cur = ''; continue; }
+    cur += c;
+  }
+  cells.push(cur);
+  if (!cells[0].trim()) cells.shift();
+  if (cells.length && !cells[cells.length - 1].trim()) cells.pop();
+  return cells.map(c => c.trim());
+}
+function pipeCount(line) {
+  let n = 0, inMath = false;
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === '\\') { i++; continue; }
+    if (line[i] === '$') inMath = !inMath;
+    else if (line[i] === '|' && !inMath) n++;
+  }
+  return n;
+}
+const isSeparatorRow = line => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(line);
+function tableHtml(rows, header) {
+  const width = Math.max(...rows.map(r => r.length), header ? header.length : 0);
+  const pad = r => [...r, ...Array(width - r.length).fill('')];
+  const head = header ? `<thead><tr>${pad(header).map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead>` : '';
+  return `<div class="rt-table-wrap"><table class="rt-table">${head}<tbody>${rows.map(r => `<tr>${pad(r).map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+// \begin{tabular}{|c|c|} a & b \\ \hline c & d \end{tabular}, which KaTeX can't draw, becomes a real table.
+function latexTableHtml(body) {
+  const rows = body.replace(/\\hline|\\toprule|\\midrule|\\bottomrule|\\cline\{[^}]*\}/g, '')
+    .split(/\\\\/).map(r => r.trim()).filter(Boolean)
+    .map(r => r.split(/(?<!\\)&/).map(c => c.trim().replace(/\\textbf\{([^}]*)\}/g, '$1')));
+  if (!rows.length) return '';
+  return tableHtml(rows.slice(1), rows[0]);
+}
+function richText(text) {
+  const src = repairAiText(text);
+  const blocks = [];
+  // Keep LaTeX tables out of the line-by-line pass; drop $ or $$ wrapped around them.
+  const withoutLatex = src.replace(/\${0,2}\s*\\begin\{(tabular|array)\}(?:\{[^}]*\})?([\s\S]*?)\\end\{\1\}\s*\${0,2}/g, (m, kind, body, offset) => {
+    // An array inside a maths expression that also has other content is left for KaTeX.
+    if (kind === 'array' && !/^\$/.test(m)) return m;
+    blocks.push(latexTableHtml(body));
+    return `\n${blocks.length - 1}\n`;
+  });
+  const lines = withoutLatex.split('\n');
+  const out = [];
+  for (let i = 0; i < lines.length;) {
+    if (pipeCount(lines[i]) >= 2 || (pipeCount(lines[i]) >= 1 && /^\s*\|/.test(lines[i]))) {
+      let j = i;
+      while (j < lines.length && (pipeCount(lines[j]) >= 1 || isSeparatorRow(lines[j])) && lines[j].trim()) j++;
+      const rowsRaw = lines.slice(i, j);
+      if (rowsRaw.length >= 2) {
+        const sepAt = rowsRaw.findIndex(isSeparatorRow);
+        const rows = rowsRaw.filter(l => !isSeparatorRow(l)).map(splitRow);
+        const header = sepAt === 1 ? rows.shift() : null;
+        out.push({ html: tableHtml(rows, header) });
+        i = j;
+        continue;
+      }
+    }
+    out.push({ text: lines[i] });
+    i++;
+  }
+  // Join lines; a table replaces the line breaks around it.
+  let html = '';
+  out.forEach((part, k) => {
+    if (part.html) { html = html.replace(/\n$/, '') + part.html; return; }
+    const t = esc(part.text).replace(/(\d+)/g, (_, n) => blocks[+n]);
+    const prevTable = k > 0 && out[k - 1].html;
+    html += (k > 0 && !prevTable ? '\n' : '') + t;
+  });
+  return html.replace(/(<\/div>)\n+/g, '$1').replace(/\n+(<div class="rt-table-wrap">)/g, '$1');
+}
+
 // KaTeX rejects a superscript straight after a space command, e.g. 20\,^{\circ}, which LaTeX allows.
 const fixTex = tex => tex.replace(/(\\(?:[,;:! ]|q?quad))(\s*[\^_])/g, '$1{}$2');
 // For LaTeX the model wrote without $...$, e.g. 20\,^{\circ}\text{C}. Words KaTeX can't parse stay as text.
@@ -776,7 +889,7 @@ function renderQuestion() {
   let body = '';
   if (isChoice) {
     body = `<div class="options" role="${multi ? 'group' : 'radiogroup'}">${q.options.map((o, j) =>
-      `<button type="button" class="opt${a.choices.includes(j) ? ' selected' : ''}" data-j="${j}" role="${multi ? 'checkbox' : 'radio'}" aria-checked="${a.choices.includes(j)}"><span class="key">${LETTERS[j]}</span><span class="otext">${esc(o)}</span></button>`).join('')}</div>`;
+      `<button type="button" class="opt${a.choices.includes(j) ? ' selected' : ''}" data-j="${j}" role="${multi ? 'checkbox' : 'radio'}" aria-checked="${a.choices.includes(j)}"><span class="key">${LETTERS[j]}</span><span class="otext">${esc(repairAiText(o))}</span></button>`).join('')}</div>`;
   } else {
     body = `<div class="editor">
       <div class="toolbar">
@@ -799,7 +912,7 @@ function renderQuestion() {
   $('examMain').innerHTML = `
     <div class="q-meta"><span class="q-num">Question ${i + 1} of ${attempt.questions.length}</span><span class="pill primary">${esc(TYPE_LABEL[q.type] || q.type)}</span><span class="pill">${q.marks} mark${q.marks === 1 ? '' : 's'}</span></div>
     <div class="card q-card">
-      <div class="q-text">${esc(q.text)}</div>
+      <div class="q-text">${richText(q.text)}</div>
       ${multi ? '<div class="q-hint">Select all that apply.</div>' : ''}
       ${body}
     </div>
@@ -1039,7 +1152,7 @@ function renderReview() {
         const picked = a.choices.includes(j), right = q.correct.includes(j);
         const cls = right ? 'correct' : picked ? 'wrong' : '';
         const tag = picked && right ? 'Your answer · correct' : picked ? 'Your answer' : right ? 'Correct answer' : '';
-        return `<div class="ropt ${cls}"><span class="key">${LETTERS[j]}</span><span>${esc(o)}</span>${tag ? `<span class="tag">${tag}</span>` : ''}</div>`;
+        return `<div class="ropt ${cls}"><span class="key">${LETTERS[j]}</span><span>${esc(repairAiText(o))}</span>${tag ? `<span class="tag">${tag}</span>` : ''}</div>`;
       }).join('')}</div>`;
     } else {
       const text = answerText(a.html);
@@ -1047,11 +1160,11 @@ function renderReview() {
     }
     const fb = !m
       ? (attempt.aiStatus === 'error' ? '' : '<div class="feedback pending"><span class="mini-spin"></span>Marking this answer…</div>')
-      : m.feedback ? `<div class="feedback">${esc(m.feedback)}${m.improvement ? `<div class="improve"><strong>Next step:</strong> ${esc(m.improvement)}</div>` : ''}</div>` : '';
-    const scheme = q.explanation ? `<details class="scheme"><summary><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>${CHOICE_TYPES.includes(q.type) ? 'Explanation' : 'Model answer and mark scheme'}</summary><div class="body">${esc(q.explanation)}</div></details>` : '';
+      : m.feedback ? `<div class="feedback">${richText(m.feedback)}${m.improvement ? `<div class="improve"><strong>Next step:</strong> ${richText(m.improvement)}</div>` : ''}</div>` : '';
+    const scheme = q.explanation ? `<details class="scheme"><summary><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>${CHOICE_TYPES.includes(q.type) ? 'Explanation' : 'Model answer and mark scheme'}</summary><div class="body">${richText(q.explanation)}</div></details>` : '';
     return `<article class="card ritem ${resultClass(m, q)}">
       <div class="ritem-head"><div class="left"><span class="q-num">Question ${i + 1}</span><span class="pill">${esc(TYPE_LABEL[q.type] || q.type)}</span>${resultPill(m, q)}</div><span class="score-tag">${m ? m.score : '–'} / ${q.marks}</span></div>
-      <div class="q-text">${esc(q.text)}</div>
+      <div class="q-text">${richText(q.text)}</div>
       ${answerBlock}${fb}${scheme}
     </article>`;
   }).join('');

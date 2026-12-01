@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
 
-// Netlify stops synchronous functions at 60 s; leave room to send the error back.
-const TOTAL_BUDGET_MS = 54000;
-const PER_MODEL_TIMEOUT_MS = 40000;
+// Netlify cuts a function off after its time limit (26 s on many plans; set FUNCTION_TIMEOUT_SECONDS if yours
+// allows more). Stop a little before it, so the student gets a clear message instead of a gateway timeout.
+const FUNCTION_TIMEOUT_MS = (Number(process.env.FUNCTION_TIMEOUT_SECONDS) || 26) * 1000;
+const TOTAL_BUDGET_MS = Math.max(8000, FUNCTION_TIMEOUT_MS - 3000);
+const PER_MODEL_TIMEOUT_MS = TOTAL_BUDGET_MS;
 // After a "too many requests" answer, wait this long (at most) and try the same model once more.
 const RATE_LIMIT_WAIT_MS = 2500;
 const MAX_OUTPUT_TOKENS = 8192;
@@ -261,6 +263,9 @@ async function callAI(request) {
   console.error(`[ai] all models failed: ${detail}`);
   if (authFailed && authFailed === chain[0] && !busy) throw new HttpError(`The ${authFailed.label} API key was rejected. Check ${authFailed.keyVar} in Netlify. (${detail})`, 500);
   if (busy) throw new HttpError(`${BUSY_MESSAGE} (${detail})`, 503);
+  if (failures.length && failures.every(f => / timed out$/.test(f))) {
+    throw new HttpError(`The AI took too long to answer. Try again, or choose a faster model in NVIDIA_MODEL. (${detail})`, 504);
+  }
   if (truncated) throw new HttpError(`The AI's answer was too long and got cut off. Ask for fewer questions or a shorter topic. (${detail})`, 502);
   throw new HttpError(`The AI could not complete the request. Try again. (${detail})`, 503);
 }
@@ -455,6 +460,8 @@ function selectedCriteria(p) {
 async function handleGenerate(p) {
   const grade = Math.min(12, Math.max(9, Number(p.grade) || 9));
   const count = Math.min(15, Math.max(1, Number(p.count) || 5));
+  const parts = Math.min(5, Math.max(1, Math.floor(Number(p.parts)) || 1));
+  const part = Math.min(parts - 1, Math.max(0, Math.floor(Number(p.part)) || 0));
   const topic = String(p.prompt || '').trim();
   const isLanguage = LANGUAGE_SUBJECTS.includes(p.subject);
   const criteria = selectedCriteria(p);
@@ -490,7 +497,8 @@ Language acquisition: write the questions and any texts in ${p.subjectName || p.
 Grade: ${grade}
 ${multi ? `Criteria (share the questions between them):\n${criteria.map(c => `- ${c.letter}: ${c.name}. ${c.description}`).join('\n')}` : `Criterion ${criteria[0].letter}: ${criteria[0].name}. ${criteria[0].description}`}
 Difficulty: ${p.difficulty}
-Number of questions: ${count}
+Number of questions: ${count}${parts > 1 ? `
+This request is part ${part + 1} of ${parts} of one test; the other parts are written separately at the same time. So that the parts don't repeat each other, split the topic into ${parts} different aspects and write only about aspect ${part + 1}.` : ''}
 Question type: ${typeRule}
 Topic: ${topic || '(none given; use only the source documents)'}
 Extra instructions (format and style only, they do not widen the topic): ${p.extra || 'none'}${docs ? `
@@ -556,7 +564,8 @@ export default async function handler(req, context) {
     let body;
     try { body = await req.json(); } catch { return json({ error: 'Request body was not valid JSON.' }, 400); }
     if (route === '/generate') {
-      const recordTest = await checkDailyLimit(req, context);
+      // A test made in parts counts once: only its first part is counted.
+      const recordTest = Number(body.part) > 0 ? async () => {} : await checkDailyLimit(req, context);
       const res = await handleGenerate(body);
       await recordTest();
       return res;

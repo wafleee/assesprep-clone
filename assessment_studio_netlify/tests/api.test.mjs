@@ -12,6 +12,7 @@ before(async () => {
     req.on('end', () => {
       calls.push({ url: req.url, headers: req.headers, body: raw ? JSON.parse(raw) : null });
       const step = script.shift() || { status: 500, body: { error: { message: 'no scripted answer' } } };
+      if (step.delay) return setTimeout(() => { if (!res.destroyed) { res.writeHead(step.status || 200, { 'content-type': 'application/json' }); res.end(JSON.stringify(step.body)); } }, step.delay);
       res.writeHead(step.status || 200, { 'content-type': 'application/json', ...(step.headers || {}) });
       res.end(typeof step.body === 'string' ? step.body : JSON.stringify(step.body));
     });
@@ -230,4 +231,26 @@ test('review with several criteria tells the marker to use each item\'s criterio
   assert.equal(status, 200);
   assert.match(calls[0].body.systemInstruction.parts[0].text, /criteria A \(Knowing\), C \(Communicating\)\. Each item's "criterion"/);
   assert.match(calls[0].body.contents[0].parts[0].text, /"criterion":"C"/);
+});
+
+test('a test made in parts tells each part which aspect to cover', async () => {
+  process.env.GEMINI_API_KEY = 'g';
+  script.push(gemini('{"questions":[{"type":"Long answer","text":"Explain why a ship floats.","options":[],"correct":[]}]}'));
+  const { status } = await post('/generate', { ...config, count: 3, part: 1, parts: 3 });
+  assert.equal(status, 200);
+  assert.match(calls[0].body.contents[0].parts[0].text, /part 2 of 3 of one test.*aspect 2\./s);
+});
+
+test('a slow model gives a clear timeout message inside the function time limit', async () => {
+  process.env.FUNCTION_TIMEOUT_SECONDS = '10';
+  const { default: fresh } = await import('../netlify/functions/api.mjs?slow');
+  delete process.env.FUNCTION_TIMEOUT_SECONDS;
+  process.env.GEMINI_API_KEY = 'g';
+  script.push({ delay: 12000, body: {} });
+  const t = Date.now();
+  const res = await fresh(new Request('http://site/api/generate', { method: 'POST', body: JSON.stringify(config) }), {});
+  const data = await res.json();
+  assert.equal(res.status, 504);
+  assert.match(data.error, /took too long/);
+  assert.ok(Date.now() - t < 11000, `stopped after ${Date.now() - t} ms`);
 });

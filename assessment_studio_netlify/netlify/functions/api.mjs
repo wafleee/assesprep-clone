@@ -545,6 +545,7 @@ async function handleReview(p) {
   const system = `You mark IB MYP practice answers for Grade ${Number(c.grade) || 9} ${c.subjectName || c.subject || ''}, ${critText}.
 For each item, award a score from 0 to its marks, using the mark scheme as guidance. Give credit for valid alternative methods. Judge only what the student actually wrote. An empty answer scores 0 with result "Not answered".
 feedback: one to three sentences on what was right and wrong. improvement: one concrete next step. Write maths in LaTeX inside $...$ and money as \\$5.
+Answers may contain "[Drawing]", a diagram the student drew that you cannot see: mark the rest of the answer, do not take marks off for the drawing, and say in the feedback that the drawing was not checked. "[Graph of y = …]" is a graph the student plotted of those functions. Rows written as "| a | b |" are a table the student made.
 Return one result per item, using the same id.`;
   const docs = documentsText(p.documents, 20000);
   const user = JSON.stringify({ items }) + (docs ? `\n\nSource documents the questions were based on:${docs}` : '');

@@ -325,6 +325,11 @@ details.scheme .body{margin-top:8px;padding:12px 14px;border-radius:10px;backgro
 /* Modal */
 .modal-backdrop{position:fixed;inset:0;z-index:70;background:rgba(15,23,42,.45);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;padding:20px}
 .modal-backdrop.open{display:flex}
+/* A window that floats over the test without dimming or blurring it, and can be dragged by its title bar. */
+.modal-backdrop.floating{background:transparent;backdrop-filter:none;pointer-events:none;align-items:flex-start;padding-top:80px}
+.modal-backdrop.floating .modal{pointer-events:auto;position:relative;max-height:calc(100vh - 96px);border:1px solid var(--line-2);box-shadow:0 18px 50px rgba(15,23,42,.28)}
+.move-head{cursor:grab;touch-action:none;user-select:none}
+.move-head:active{cursor:grabbing}
 .modal{width:min(720px,100%);max-height:90vh;overflow:auto;background:var(--surface);border-radius:18px;box-shadow:var(--shadow-lg)}
 .modal.small{width:min(420px,100%)}
 .modal-head{display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid var(--line)}
@@ -491,12 +496,13 @@ body{--keyboard-zindex:200}
 .mt-group{display:grid;grid-template-rows:repeat(2,32px);grid-auto-flow:column;gap:2px 2px;padding:0 7px;border-right:1px solid #c2ccd3}
 .mt-group:last-child{border-right:0}
 .mt-btn{min-width:32px;height:32px;padding:0 4px;border:1px solid transparent;border-radius:4px;background:transparent;font-size:12px;display:grid;place-items:center;cursor:pointer;color:#26343d;position:relative}
+.mt-btn *{pointer-events:none} /* a tall symbol (like √) never takes the click meant for the button above it */
 .mt-btn:hover{background:#fff;border-color:#b6c4cc}
 .mt-btn .katex{font-size:1.05em}
 .mt-edit .mt-btn{color:#445a66}
 .mt-color span{font:700 16px Georgia,serif;border-bottom:3px solid #dc2626;line-height:1}
 .mt-color input{position:absolute;inset:0;opacity:0;cursor:pointer}
-.mt math-field#mathField{border:0;border-radius:0;min-height:210px;font-size:26px;padding:12px 14px;box-shadow:none}
+.mt math-field#mathField{border:0;border-radius:0;min-height:130px;font-size:26px;padding:12px 14px;box-shadow:none}
 .mt math-field#mathField:focus-within{box-shadow:none}
 .mt .math-status{border:0;min-height:210px;border-radius:0}
 .mt-foot{justify-content:flex-start}
@@ -714,9 +720,9 @@ body{--keyboard-zindex:200}
 </div>
 
 <!-- Equation editor -->
-<div id="mathModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="mathTitle">
+<div id="mathModal" class="modal-backdrop floating" role="dialog" aria-modal="false" aria-labelledby="mathTitle">
   <div class="modal wide">
-    <div class="modal-head"><h3 id="mathTitle">Equation editor</h3><button class="btn icon ghost" data-close="mathModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+    <div class="modal-head move-head" title="Drag to move"><h3 id="mathTitle">Equation editor</h3><button class="btn icon ghost" data-close="mathModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
     <div class="modal-body">
       <div class="mt">
         <div id="symbolTabs" class="mt-tabs" role="tablist"></div>
@@ -2088,6 +2094,15 @@ function renderSymbols() {
   bar.appendChild(ed);
 }
 $('symbolTabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { symbolTab = +b.dataset.tab; renderSymbols(); } };
+// MathLive sometimes ignores focus() after it lost focus to the page behind the floating editor;
+// focusing its input directly always works.
+function focusMathField() {
+  const mf = $('mathField');
+  if (document.activeElement === mf) return;
+  mf.focus();
+  if (document.activeElement !== mf) mf.shadowRoot?.querySelector('[part=keyboard-sink]')?.focus();
+}
+$('mathField').addEventListener('pointerup', () => setTimeout(focusMathField, 0));
 $('mathField').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); insertEquation(); } }, { capture: true });
 async function openEquation(existing = null) {
   editingMath = existing;
@@ -2943,6 +2958,28 @@ $('calcClose').onclick = closeCalc;
     Object.assign(panel.style, { left: `${x}px`, top: `${y}px`, right: 'auto' });
   });
   head.addEventListener('pointerup', () => { start = null; });
+})();
+// Drag the equation editor by its title bar.
+(() => {
+  const win = $('mathModal').querySelector('.modal'), head = win.querySelector('.move-head');
+  let start = null, dx = 0, dy = 0;
+  head.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;
+    e.preventDefault(); // dragging the title bar keeps the cursor in the equation
+    const r = win.getBoundingClientRect();
+    // Where the window would be with no drag, and its size, fixed for this drag.
+    start = { x: e.clientX - dx, y: e.clientY - dy, ox: r.left - dx, oy: r.top - dy, w: r.width, h: r.height };
+    head.setPointerCapture(e.pointerId);
+  });
+  head.addEventListener('pointermove', e => {
+    if (!start) return;
+    const { ox, oy, w, h } = start;
+    // Keep the whole window on screen, so Insert and Cancel can always be reached.
+    dx = Math.min(Math.max(0, innerWidth - ox - w - 4), Math.max(Math.min(0, 4 - ox), e.clientX - start.x));
+    dy = Math.min(Math.max(0, innerHeight - oy - h - 4), Math.max(Math.min(0, 4 - oy), e.clientY - start.y));
+    win.style.transform = `translate(${dx}px, ${dy}px)`;
+  });
+  head.addEventListener('pointerup', () => { start = null; focusMathField(); });
 })();
 </script>
 </body>

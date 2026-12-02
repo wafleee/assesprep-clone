@@ -54,7 +54,7 @@ Drawings and graphs in an answer are sent to the marker as one picture (the figu
 
 ## Exam screen
 
-All questions are on one page that scrolls down, as in AssessPrep; the number strip jumps to a question and follows as you scroll. The **Settings** button (next to Calculator and Equation) has dark mode, text size and a "one question at a time" layout. Settings are kept in the student's browser.
+All questions are on one page that scrolls down, as in AssessPrep; the number strip jumps to a question and follows as you scroll. The equation editor floats over the test without dimming or blurring it, so the question stays readable; drag it by its title bar. The **Settings** button (next to Calculator and Equation) has dark mode, text size and a "one question at a time" layout. Settings are kept in the student's browser.
 
 ## Accounts (optional)
 

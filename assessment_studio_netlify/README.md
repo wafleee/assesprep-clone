@@ -29,6 +29,7 @@ Set these in Project configuration → Environment variables, then redeploy. Key
 | `NVIDIA_API_KEY` | | `nvapi-...` key from build.nvidia.com. |
 | `NVIDIA_MODEL` | `meta/llama-3.3-70b-instruct` | Copy the exact model id from the model's page on build.nvidia.com. |
 | `NVIDIA_FALLBACK_MODELS` | | Comma-separated extra NVIDIA models tried next. Rate limits are often per model, so listing one or two more raises how many students can generate at once. |
+| `NVIDIA_VISION_MODEL` | `meta/llama-3.2-90b-vision-instruct` | A model that can look at pictures, used to mark answers that contain a drawing or graph. Copy the id of any vision model from build.nvidia.com; `off` leaves NVIDIA out of picture marking. |
 
 NVIDIA's free API has no credit cap but limits **requests per minute**. When a model answers "too many requests" (HTTP 429), the site waits about 2 seconds and tries that model once more, then the next NVIDIA model, then Gemini. Only if every model is busy does the student see: *"Lots of students are generating tests right now. Wait a minute and try again."*
 
@@ -46,6 +47,14 @@ Check NVIDIA's current terms: the free API is offered for development and testin
 ## Speed
 
 A test is written in one request, so the AI sees every question at once and doesn't repeat itself. With NVIDIA's thinking switched off this takes about 10 s for 10 questions and about 20 s for 15. If that one request runs out of time, the site plans the test (`/api/plan` lists distinct points across the whole topic) and writes it again in parts at the same time; the retry doesn't count again toward `DAILY_TEST_LIMIT`. Written answers are marked in batches of up to 4.
+
+## Marking drawings and graphs
+
+Drawings and graphs in an answer are sent to the marker as one picture (the figures stacked, labelled Figure 1, Figure 2…), and that answer is marked in its own request. Gemini models read pictures directly; on NVIDIA the picture goes to `NVIDIA_VISION_MODEL`. If no picture model answers in time, the words are still marked and the feedback says the drawing could not be checked. The review response includes `figuresChecked` so you can see which happened.
+
+## Exam screen
+
+All questions are on one page that scrolls down, as in AssessPrep; the number strip jumps to a question and follows as you scroll. The **Settings** button (next to Calculator and Equation) has dark mode, text size and a "one question at a time" layout. Settings are kept in the student's browser.
 
 ## Accounts (optional)
 

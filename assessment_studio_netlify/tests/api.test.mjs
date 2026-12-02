@@ -23,7 +23,7 @@ before(async () => {
 after(() => server.close());
 beforeEach(() => {
   calls = []; script = [];
-  for (const k of ['AI_PROVIDER', 'GEMINI_API_KEY', 'NVIDIA_API_KEY', 'GEMINI_MODEL', 'GEMINI_FALLBACK_MODELS', 'NVIDIA_MODEL', 'NVIDIA_FALLBACK_MODELS', 'ASSESSMENT_AI_ENABLED', 'DAILY_TEST_LIMIT']) delete process.env[k];
+  for (const k of ['AI_PROVIDER', 'GEMINI_API_KEY', 'NVIDIA_API_KEY', 'GEMINI_MODEL', 'GEMINI_FALLBACK_MODELS', 'NVIDIA_MODEL', 'NVIDIA_FALLBACK_MODELS', 'ASSESSMENT_AI_ENABLED', 'DAILY_TEST_LIMIT', 'NVIDIA_VISION_MODEL']) delete process.env[k];
   process.env.GEMINI_API_ENDPOINT = `${base}/gemini`;
   process.env.NVIDIA_API_ENDPOINT = `${base}/nvidia`;
   process.env.GEMINI_FALLBACK_MODELS = '';
@@ -307,4 +307,56 @@ test('plan: a long list is thinned evenly from start to end', async () => {
   script.push(gemini(JSON.stringify({ focus: items })));
   const { data } = await post('/plan', { ...config, count: 5 });
   assert.deepEqual(data.focus, ['Definition of item 1', 'Definition of item 5', 'Definition of item 9', 'Definition of item 13', 'Definition of item 17']);
+});
+
+const PIC = Buffer.from('fake-jpeg-bytes-for-a-drawing-of-a-cell').toString('base64');
+const picItem = { id: '3', marks: 4, question: 'Draw a plant cell', studentAnswer: 'Here it is [Figure 1: drawing]', images: [{ label: 'figure 1', mime: 'image/jpeg', data: PIC }] };
+const marked = JSON.stringify({ results: [{ id: '3', score: 3, result: 'Partially correct', feedback: 'The drawing shows a cell wall and nucleus.', improvement: 'Label the chloroplasts.' }] });
+
+test('review: Gemini is shown the drawing and told to mark it', async () => {
+  process.env.GEMINI_API_KEY = 'g-key';
+  script.push(gemini(marked));
+  const { status, data } = await post('/review', { config, items: [picItem] });
+  assert.equal(status, 200);
+  assert.equal(data.figuresChecked, true);
+  const body = calls[0].body;
+  const parts = body.contents[0].parts;
+  assert.deepEqual(parts.at(-1), { inlineData: { mimeType: 'image/jpeg', data: PIC } });
+  assert.match(parts.at(-2).text, /Item 3, figure 1/);
+  assert.match(body.systemInstruction.parts[0].text, /Look at each picture carefully/);
+  assert.ok(!parts[0].text.includes(PIC), 'picture is not pasted into the text');
+});
+
+test('review: NVIDIA marks pictures with its vision model as an image_url', async () => {
+  process.env.AI_PROVIDER = 'nvidia';
+  process.env.NVIDIA_API_KEY = 'n-key';
+  process.env.NVIDIA_MODEL = 'text/model';
+  process.env.NVIDIA_VISION_MODEL = 'meta/vision-model';
+  script.push(nvidia(marked));
+  const { data } = await post('/review', { config, items: [picItem] });
+  assert.equal(data.figuresChecked, true);
+  assert.equal(calls[0].body.model, 'meta/vision-model');
+  const content = calls[0].body.messages[1].content;
+  assert.equal(content.at(-1).image_url.url, `data:image/jpeg;base64,${PIC}`);
+});
+
+test('review: if no picture model works, the words are still marked', async () => {
+  process.env.AI_PROVIDER = 'nvidia';
+  process.env.NVIDIA_API_KEY = 'n-key';
+  process.env.NVIDIA_MODEL = 'text/model';
+  process.env.NVIDIA_VISION_MODEL = 'meta/vision-model';
+  script.push({ status: 404, body: { detail: 'model not found' } }, nvidia(marked));
+  const { status, data } = await post('/review', { config, items: [picItem] });
+  assert.equal(status, 200);
+  assert.equal(data.figuresChecked, false);
+  assert.equal(calls[1].body.model, 'text/model');
+  assert.equal(typeof calls[1].body.messages[1].content, 'string');
+  assert.match(calls[1].body.messages[0].content, /could not be checked/);
+});
+
+test('review: bad picture data is dropped', async () => {
+  process.env.GEMINI_API_KEY = 'g-key';
+  script.push(gemini(marked));
+  await post('/review', { config, items: [{ ...picItem, images: [{ mime: 'text/html', data: PIC }, { mime: 'image/png', data: '<script>' }] }] });
+  assert.equal(calls[0].body.contents[0].parts.length, 1);
 });

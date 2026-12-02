@@ -98,6 +98,8 @@ function providerSettings(name) {
       apiKey: process.env.NVIDIA_API_KEY,
       endpoint: (process.env.NVIDIA_API_ENDPOINT || 'https://integrate.api.nvidia.com/v1').replace(/\/$/, ''),
       models: [...new Set([...list(process.env.NVIDIA_MODEL || 'meta/llama-3.3-70b-instruct'), ...list(process.env.NVIDIA_FALLBACK_MODELS)])],
+      // Models that can look at pictures, used to mark drawings and graphs. "off" leaves NVIDIA out of picture marking.
+      visionModels: /^(off|none|false)$/i.test(process.env.NVIDIA_VISION_MODEL || '') ? [] : list(process.env.NVIDIA_VISION_MODEL || 'meta/llama-3.2-90b-vision-instruct'),
     };
   }
   return {
@@ -108,6 +110,11 @@ function providerSettings(name) {
     endpoint: (process.env.GEMINI_API_ENDPOINT || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/$/, ''),
     models: [...new Set([...list(process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite'), ...list(process.env.GEMINI_FALLBACK_MODELS ?? 'gemini-3.8-flash')])],
   };
+}
+
+// Providers that can read pictures, each limited to its picture-reading models.
+function visionChain() {
+  return providerChain().filter(p => p.apiKey).map(p => (p.name === 'nvidia' ? { ...p, models: p.visionModels } : p)).filter(p => p.models.length);
 }
 
 function activeProviderName() {
@@ -146,7 +153,7 @@ async function httpFailure(res, raw) {
   return new ProviderError(`HTTP ${status}${detail ? ` (${String(detail).slice(0, 120)})` : ''}`, { status, retryAfterMs: retryAfterMs(res), kind });
 }
 
-async function callGemini(ps, model, { system, user, schema, shape }, timeoutMs, jsonMode) {
+async function callGemini(ps, model, { system, user, schema, shape, images = [] }, timeoutMs, jsonMode) {
   const generationConfig = { maxOutputTokens: MAX_OUTPUT_TOKENS };
   if (jsonMode) Object.assign(generationConfig, { responseMimeType: 'application/json', responseJsonSchema: schema });
   // Lite models default to minimal thinking; larger ones default to medium, which is slow.
@@ -156,7 +163,7 @@ async function callGemini(ps, model, { system, user, schema, shape }, timeoutMs,
     headers: { 'content-type': 'application/json', 'x-goog-api-key': ps.apiKey },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: jsonMode ? system : `${system}\n\nReturn only JSON in this shape, with no other text:\n${shape}` }] },
-      contents: [{ role: 'user', parts: [{ text: user }] }],
+      contents: [{ role: 'user', parts: [{ text: user }, ...images.flatMap(im => [{ text: im.label }, { inlineData: { mimeType: im.mime, data: im.data } }])] }],
       generationConfig,
     }),
     signal: AbortSignal.timeout(timeoutMs),
@@ -176,13 +183,13 @@ async function callGemini(ps, model, { system, user, schema, shape }, timeoutMs,
 // Netlify allows. Ask them not to; NVIDIA_THINKING=on turns this off.
 const thinkingOff = () => String(process.env.NVIDIA_THINKING || '').toLowerCase() !== 'on';
 
-async function callOpenAICompatible(ps, model, { system, user, shape }, timeoutMs, jsonMode) {
+async function callOpenAICompatible(ps, model, { system, user, shape, images = [] }, timeoutMs, jsonMode) {
   const noThink = jsonMode && thinkingOff() && /nemotron|qwen/i.test(model) ? '/no_think\n' : '';
   const body = {
     model,
     messages: [
       { role: 'system', content: `${noThink}${system}\n\nReturn only JSON in this shape, with no other text and no Markdown code fence:\n${shape}` },
-      { role: 'user', content: user },
+      { role: 'user', content: images.length ? [{ type: 'text', text: user }, ...images.flatMap(im => [{ type: 'text', text: im.label }, { type: 'image_url', image_url: { url: `data:${im.mime};base64,${im.data}` } }])] : user },
     ],
     temperature: 0.6,
     max_tokens: MAX_OUTPUT_TOKENS,
@@ -217,12 +224,11 @@ async function callModel(ps, model, request, timeoutMs) {
   }
 }
 
-async function callAI(request) {
+async function callAI(request, { chain = providerChain(), deadline = Date.now() + TOTAL_BUDGET_MS } = {}) {
   if (process.env.ASSESSMENT_AI_ENABLED === 'false') throw new HttpError('AI generation is switched off for this site.', 503);
-  const chain = providerChain();
-  if (!chain[0].apiKey) throw new HttpError(`${chain[0].keyVar} is not set in Netlify.`, 500);
+  if (!chain[0]?.apiKey) throw new HttpError(`${chain[0]?.keyVar || 'GEMINI_API_KEY'} is not set in Netlify.`, 500);
 
-  const deadline = Date.now() + TOTAL_BUDGET_MS;
+  const started = Date.now();
   const failures = [];
   let busy = false, truncated = false, authFailed = null;
   for (const ps of chain) {
@@ -242,7 +248,7 @@ async function callAI(request) {
             break;
           }
           try {
-            return { data: parseModelJson(out.text), model: `${ps.label} · ${model}`, ms: Date.now() - (deadline - TOTAL_BUDGET_MS) };
+            return { data: parseModelJson(out.text), model: `${ps.label} · ${model}`, ms: Date.now() - started };
           } catch (e) {
             logBadOutput(ps, model, out.text, e);
             failures.push(`${ps.label} ${model}: unreadable answer`);
@@ -572,6 +578,10 @@ async function handleReview(p) {
     marks: Number(it.marks) || 1,
     markScheme: String(it.markScheme || ''),
     studentAnswer: String(it.studentAnswer || '').slice(0, 8000),
+    // Pictures in the answer (drawings, graphs), as base64 PNG or JPEG.
+    images: (Array.isArray(it.images) ? it.images : []).slice(0, 4)
+      .map(im => ({ label: String(im?.label || 'Figure').slice(0, 60), mime: /^image\/(png|jpeg|webp)$/.test(im?.mime) ? im.mime : '', data: String(im?.data || '') }))
+      .filter(im => im.mime && im.data.length > 20 && im.data.length < 1_500_000 && /^[A-Za-z0-9+/=]+$/.test(im.data)),
   }));
   if (!items.length) return json({ results: [] });
 
@@ -583,12 +593,31 @@ async function handleReview(p) {
   const system = `You mark IB MYP practice answers for Grade ${Number(c.grade) || 9} ${c.subjectName || c.subject || ''}, ${critText}.
 For each item, award a score from 0 to its marks, using the mark scheme as guidance. Give credit for valid alternative methods. Judge only what the student actually wrote. An empty answer scores 0 with result "Not answered".
 feedback: one to three sentences on what was right and wrong. improvement: one concrete next step. Write maths in LaTeX inside $...$ and money as \\$5.
-Answers may contain "[Drawing]", a diagram the student drew that you cannot see: mark the rest of the answer, do not take marks off for the drawing, and say in the feedback that the drawing was not checked. "[Graph of y = …]" is a graph the student plotted of those functions. Rows written as "| a | b |" are a table the student made.
+Rows written as "| a | b |" are a table the student made.`;
+  const seeNote = `
+Answers may contain "[Figure 1: drawing]" or "[Figure 2: graph of y = …]". The pictures of those figures are attached after the items, each labelled with its item id and figure number. Look at each picture carefully and mark it as part of the answer: a labelled diagram, sketch, graph, table or working the student drew counts exactly like written work. Describe in the feedback what the figure shows and what is right or missing in it.
+Return one result per item, using the same id.`;
+  const blindNote = `
+Answers may contain "[Figure 1: drawing]", a diagram the student drew that you cannot see: mark the rest of the answer, do not take marks off for the drawing, and say in the feedback that the drawing could not be checked. "[Figure 2: graph of y = …]" is a graph the student plotted of those functions.
 Return one result per item, using the same id.`;
   const docs = documentsText(p.documents, 20000);
-  const user = JSON.stringify({ items }) + (docs ? `\n\nSource documents the questions were based on:${docs}` : '');
+  const user = JSON.stringify({ items: items.map(({ images, ...it }) => it) }) + (docs ? `\n\nSource documents the questions were based on:${docs}` : '');
+  const images = items.flatMap(it => it.images.map(im => ({ ...im, label: `Item ${it.id}, ${im.label}:` })));
 
-  const { data, model, ms } = await callAI({ system, user, schema: REVIEW_SCHEMA, shape: REVIEW_SHAPE });
+  const deadline = Date.now() + TOTAL_BUDGET_MS;
+  let answer = null;
+  const seeing = images.length ? visionChain() : [];
+  if (seeing.length) {
+    // Mark with a model that can see the figures; if none can right now, mark the words alone.
+    try {
+      answer = await callAI({ system: system + seeNote, user, images, schema: REVIEW_SCHEMA, shape: REVIEW_SHAPE }, { chain: seeing, deadline: Date.now() + Math.round(TOTAL_BUDGET_MS * 0.65) });
+      answer.sawFigures = true;
+    } catch (e) {
+      console.error(`[review] could not mark the figures with a picture model: ${e.message}`);
+    }
+  }
+  answer ||= await callAI({ system: system + blindNote, user, schema: REVIEW_SCHEMA, shape: REVIEW_SHAPE }, { deadline });
+  const { data, model, ms } = answer;
   const RESULTS = ['Correct', 'Partially correct', 'Needs improvement', 'Not answered'];
   const byId = new Map((Array.isArray(data.results) ? data.results : []).map(r => [String(r?.id), r]));
   const results = items.map((it, idx) => {
@@ -603,7 +632,7 @@ Return one result per item, using the same id.`;
       improvement: String(r.improvement || ''),
     };
   });
-  return json({ results, modelUsed: model, ms });
+  return json({ results, modelUsed: model, ms, figuresChecked: images.length ? !!answer.sawFigures : undefined });
 }
 
 let accountRoute = null;
@@ -632,4 +661,4 @@ export default async function handler(req, context) {
 }
 
 // Exposed for the tests in tests/.
-export const _test = { repairJsonText, parseModelJson, normalizeQuestion, canonicalType, optionIndex, providerChain };
+export const _test = { repairJsonText, parseModelJson, normalizeQuestion, canonicalType, optionIndex, providerChain, visionChain };

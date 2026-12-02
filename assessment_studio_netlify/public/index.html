@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+<link rel="icon" href="/logo.png">
 <script>try{const st=JSON.parse(localStorage.getItem('assessment_studio_settings')||'{}');document.documentElement.dataset.theme=st.theme||'light';document.documentElement.dataset.text=st.text||'normal'}catch(e){}</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -599,7 +600,7 @@ body{--keyboard-zindex:200}
         <div class="note">Usually ready in 5 to 15 seconds</div>
       </aside>
     </div>
-    <div class="footer">Assessment Studio · AssessPrep-inspired assessment workflow<br>Made by Arham Jain</div>
+    <div class="footer">Assessment Studio · AssessPrep-inspired assessment workflow<br>Made by Arham Jain · <a href="/privacy.html" style="color:inherit">Privacy</a></div>
   </main>
 </div>
 
@@ -696,6 +697,7 @@ body{--keyboard-zindex:200}
       </form>
       <div id="authError" class="form-error hidden" style="margin:0"></div>
       <button type="button" id="authGuest" class="btn ghost auth-guest">Continue as guest</button>
+      <p class="auth-privacy" style="margin:6px 0 0;text-align:center;font-size:12px;color:var(--faint)">We only keep your name, email and saved tests. <a href="/privacy.html" target="_blank" style="color:inherit">Privacy policy</a></p>
       <p class="auth-small">We store your email, name and saved tests only to run these features. You can delete your account and data at any time from the account menu.</p>
     </div>
   </div>

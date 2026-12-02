@@ -68,6 +68,8 @@ Students can use the site as guests. Signing in (Google, or a 6-digit code by em
 | `SMTP_PASS` | email codes and weekly emails | A Gmail **app password** for that address (Google Account → Security → 2-Step Verification on → App passwords). Mark it secret. |
 | `SITE_URL` | links in emails | Optional; defaults to the site's Netlify URL. |
 
+For Google's OAuth consent screen: privacy policy `https://assessmentstudio.netlify.app/privacy.html`, home page `https://assessmentstudio.netlify.app`, authorised domain `assessmentstudio.netlify.app`. A 120×120 logo is at `public/logo.png`, but uploading a logo makes Google ask for brand verification, so leave it out unless you want that.
+
 Data is kept in Netlify Blobs (`users`, `attempts`, `auth` stores). The weekly email job is `netlify/functions/weekly-practice.mjs` (Sundays 16:00 UTC) and only writes to students who switched the emails on. Gmail allows about 500 emails a day from one account.
 
 ## API

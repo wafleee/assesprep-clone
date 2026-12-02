@@ -48,6 +48,14 @@ Check NVIDIA's current terms: the free API is offered for development and testin
 
 A test is written in one request, so the AI sees every question at once and doesn't repeat itself. With NVIDIA's thinking switched off this takes about 10 s for 10 questions and about 20 s for 15. If that one request runs out of time, the site plans the test (`/api/plan` lists distinct points across the whole topic) and writes it again in parts at the same time; the retry doesn't count again toward `DAILY_TEST_LIMIT`. Written answers are marked in batches of up to 4.
 
+## AI blocker
+
+`netlify/edge-functions/ai-block.js` answers "403 Forbidden" to AI assistants and AI crawlers that name themselves (ChatGPT, Claude, Perplexity, Common Crawl, Meta and others), so pasting the link into those tools doesn't let them read the site. `public/robots.txt` also asks AI crawlers to stay away. Browsers and search engines (Google, Bing) are not affected. It can't stop someone saving the page in a browser, or AI agents that pretend to be a normal browser.
+
+| Variable | Purpose |
+| --- | --- |
+| `AI_BLOCK_KEY` | Optional, 8+ characters, mark it secret. Lets a blocked tool in when it sends the key as `?key=…`, the `x-site-key` header or the `as_key` cookie (visiting once with `?key=…` sets the cookie for 30 days). |
+
 ## Marking drawings and graphs
 
 Drawings and graphs in an answer are sent to the marker as one picture (the figures stacked, labelled Figure 1, Figure 2…), and that answer is marked in its own request. Gemini models read pictures directly; on NVIDIA the picture goes to `NVIDIA_VISION_MODEL`. If no picture model answers in time, the words are still marked and the feedback says the drawing could not be checked. The review response includes `figuresChecked` so you can see which happened.

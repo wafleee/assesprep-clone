@@ -307,34 +307,101 @@ body{--keyboard-zindex:200}
 .sym{height:44px;border:1px solid var(--line);border-radius:9px;background:#fff;font-size:14px}
 .sym:hover{border-color:#a5b4fc;background:#fafaff}
 
-/* Calculator */
-.calc{position:fixed;z-index:50;top:140px;right:24px;width:352px;background:#1e2235;border-radius:18px;box-shadow:var(--shadow-lg);color:#e2e8f0;user-select:none;outline:none}
-.calc:focus-visible{box-shadow:var(--shadow-lg),0 0 0 3px #818cf8}
-.calc-head{display:flex;align-items:center;justify-content:space-between;padding:10px 10px 6px 16px;cursor:grab;touch-action:none}
+/* Calculator (Desmos-style, as in AssessPrep) */
+.calc{position:fixed;z-index:50;top:84px;right:24px;width:480px;background:#fff;border:1px solid #d6d6d6;border-radius:16px;box-shadow:0 12px 40px rgba(15,23,42,.18);color:#222;outline:none;font-family:Inter,system-ui,sans-serif}
+.calc.large{width:640px}
+.calc-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px 12px 26px;border-bottom:1px solid #e6e6e6;cursor:grab;touch-action:none;user-select:none}
 .calc-head:active{cursor:grabbing}
-.calc-head strong{font-size:13px;font-weight:600;color:#cbd5e1;display:flex;align-items:center;gap:8px}
-.calc-head button{width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:#94a3b8;display:grid;place-items:center}
-.calc-head button:hover{background:#2d3350;color:#fff}
-.calc-screen{margin:0 12px;padding:12px 14px;border-radius:12px;background:#d9e3d3;color:#1a2416;min-height:84px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:inset 0 2px 6px rgba(0,0,0,.18)}
-.calc-status{display:flex;gap:10px;font-size:10px;font-weight:700;letter-spacing:.06em;color:#4b5a44}
-.calc-expr{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:15px;min-height:22px;word-break:break-all;line-height:1.35}
-.calc-expr .caret{display:inline-block;width:2px;height:16px;background:#1a2416;vertical-align:-3px;animation:blink 1s step-end infinite}
-@keyframes blink{50%{opacity:0}}
-.calc-result{text-align:right;font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:26px;font-weight:700;min-height:34px;line-height:1.3;overflow-x:auto;white-space:nowrap}
-.calc-result.err{font-size:16px;color:#9f1d1d}
-.calc-keys{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:12px}
-.calc-keys button{height:38px;border:0;border-radius:9px;font-size:14px;font-weight:600;color:#e2e8f0;background:#2d3350;box-shadow:0 2px 0 rgba(0,0,0,.25);transition:background .1s,transform .05s}
-.calc-keys button:hover{background:#3a4166}
-.calc-keys button:active{transform:translateY(1px);box-shadow:none}
-.calc-keys button.fn{background:#262b44;color:#c7d2fe;font-size:13px}
-.calc-keys button.fn:hover{background:#323858}
-.calc-keys button.num{background:#f1f5f9;color:#0f172a;font-size:16px}
-.calc-keys button.num:hover{background:#fff}
-.calc-keys button.op{background:#3b4266;font-size:17px}
-.calc-keys button.del{background:#b45309;color:#fff}
-.calc-keys button.del:hover{background:#c2610c}
-.calc-keys button.eq{background:var(--primary);color:#fff;font-size:18px}
-.calc-keys button.eq:hover{background:#6366f1}
+.calc-head strong{font-size:18px;font-weight:500;color:#202124}
+.calc-hbtns{display:flex;gap:8px}
+.calc-hbtn{width:36px;height:36px;border-radius:50%;border:1px solid #d9d9d9;background:#fff;display:grid;place-items:center;color:#333}
+.calc-hbtn:hover{background:#f3f3f3}
+.calc.min .calc-body{display:none}
+.calc.min .calc-head{border-bottom:0}
+.calc-body{padding:18px 20px 20px}
+.calc-list{height:170px;overflow-y:auto;border:1px solid #cfcfcf;border-bottom:0;background:#fff}
+.calc.large .calc-list{height:300px}
+.cline{position:relative;border-bottom:1px solid #dcdcdc;min-height:66px;display:flex;flex-direction:column;justify-content:center;border-left:3px solid transparent}
+.cline.active{border-left-color:#2f72dc;background:#fbfcff}
+.cnum{display:none}
+.cline math-field::part(virtual-keyboard-toggle),.cline math-field::part(menu-toggle){display:none}
+.cline math-field.calc-mf{border:0;border-radius:0;min-height:0;padding:10px 12px 4px;font-size:20px;background:transparent;box-shadow:none}
+.cline math-field.calc-mf:focus-within{box-shadow:none}
+.calc.large .cline math-field.calc-mf{font-size:24px}
+.cout{display:flex;justify-content:flex-end;align-items:center;gap:6px;padding:0 10px 8px;min-height:6px}
+.cout:empty{padding:0}
+.cval{display:inline-block;background:#f1f1f1;border-radius:4px;padding:2px 8px;font-size:17px;color:#1f1f1f}
+.cout.assign .cval{display:none}
+.cfrac{border:1px solid #d0d0d0;border-radius:4px;background:#fff;height:26px;min-width:30px;font-size:11px;padding:0 4px}
+.cwarn{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#e8a400;color:#fff;font-weight:800;font-size:13px;cursor:help}
+.cloading{display:grid;place-items:center;height:100%;color:#777;font-size:14px}
+.calc-pad{background:#ececec;border:1px solid #cfcfcf;padding:4px 6px 8px;user-select:none}
+.calc-padbar{display:flex;align-items:center;gap:4px;padding:2px 2px 8px}
+.ctabs{display:flex;gap:2px;margin-right:auto}
+.ctabs button{border:0;background:none;font-size:15px;color:#666;padding:4px 5px 5px;border-bottom:3px solid transparent;font-family:inherit}
+.ctabs button.on{color:#222;border-bottom-color:#2f72dc}
+.cseg{display:inline-flex;border:1px solid #b9b9b9;border-radius:5px;overflow:hidden;background:#fff}
+.cseg button{border:0;background:#fff;font-size:14px;color:#444;padding:3px 7px;font-family:inherit}
+.cseg button+button{border-left:1px solid #b9b9b9}
+.cseg button.on{background:#dfe9fb;color:#2f72dc;box-shadow:inset 0 0 0 1px #2f72dc}
+.cicon{border:0;background:none;color:#9a9a9a;width:30px;height:28px;display:grid;place-items:center;border-radius:4px}
+.cicon:hover{color:#333;background:#e0e0e0}
+.cclear{border:0;background:none;color:#a2a2a2;font-size:14px;font-family:inherit;padding:2px 4px;border-radius:4px}
+.cclear:hover{color:#333;background:#e0e0e0}
+.calc-keys{min-height:186px}
+.cmain{display:grid;grid-template-columns:3fr 4fr 2fr;gap:14px}
+.cblock{display:grid;gap:5px;align-content:start}
+.cblock.b0{grid-template-columns:repeat(3,1fr)}.cblock.b1{grid-template-columns:repeat(4,1fr)}.cblock.b2{grid-template-columns:repeat(2,1fr)}
+.ck{height:42px;min-width:0;border:1px solid #cdcdcd;border-radius:4px;background:#f9f9f9;color:#222;font-size:16px;font-family:'Times New Roman',Times,serif;display:grid;place-items:center;padding:0 2px;box-shadow:0 1px 0 rgba(0,0,0,.06)}
+.ck:hover{background:#fff;border-color:#bdbdbd}
+.ck:active{transform:translateY(1px)}
+.ck.n,.ck.d{background:#d7d7d7;border-color:#c2c2c2;font-family:Inter,system-ui,sans-serif;font-size:17px}
+.ck.n:hover,.ck.d:hover{background:#e1e1e1}
+.ck.o{font-family:Inter,system-ui,sans-serif;font-size:18px}
+.ck.w{font-size:15px}
+.ck.t{font-size:17px}
+.ck.wide{grid-column:span 2}
+.ck.enter{background:#2f72dc;border-color:#2763c4;color:#fff}
+.ck.enter:hover{background:#3b7ee8}
+.ck.l{font-family:'Times New Roman',Times,serif;font-style:italic;font-size:18px}
+.ck.on{background:#dfe9fb;border-color:#2f72dc;color:#2f72dc}
+.ck .katex{font-size:1.05em}
+.calc.large .ck{height:52px;font-size:19px}
+.cabc{display:grid;gap:5px}
+.crow{display:flex;gap:5px;justify-content:center}
+.crow .ck{flex:1 1 0;max-width:42px}
+.crow .ck.wide{max-width:84px;flex:2 1 0}
+.cfunc{display:grid;gap:8px;max-height:150px;overflow-y:auto;padding-right:4px}
+.cfunc-nav{margin-top:6px}
+.cfg-title{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#777;margin:0 0 4px 2px}
+.cfg-keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:5px}
+.cfg-keys .ck{font-size:15px}
+.calc-settings{position:absolute;right:16px;top:64px;width:250px;background:#fff;border:1px solid #d6d6d6;border-radius:10px;box-shadow:0 10px 30px rgba(15,23,42,.2);padding:14px;display:grid;gap:10px;font-size:14px;z-index:2}
+.calc-settings label{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.calc-settings select{border:1px solid #ccc;border-radius:6px;padding:3px 6px;font:inherit}
+
+/* Equation editor (MathType-style, as in AssessPrep) */
+.mt{border:1px solid #8fa1ac;border-radius:6px;overflow:hidden;background:#fff}
+.mt-tabs{display:flex;gap:3px;padding:6px 6px 0;background:#7a919f;overflow-x:auto}
+.mt-tab{flex:none;min-width:66px;height:34px;border:0;border-radius:7px 7px 0 0;background:linear-gradient(#9cb0bb,#7d94a2);color:#fff;font-size:11px;padding:0 9px;display:grid;place-items:center;box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
+.mt-tab:hover{background:linear-gradient(#a9bcc6,#8aa0ad)}
+.mt-tab.on{background:#f1f5f7;color:#1f2d36;box-shadow:none}
+.mt-tab .katex{font-size:1.15em}
+.mt-bar{display:flex;flex-wrap:wrap;align-items:center;gap:0;background:linear-gradient(#f5f8fa,#dfe7ec);border-top:1px solid #c6d0d6;border-bottom:1px solid #c6d0d6;padding:5px 2px;min-height:78px}
+.mt-group{display:grid;grid-template-rows:repeat(2,32px);grid-auto-flow:column;gap:2px 2px;padding:0 7px;border-right:1px solid #c2ccd3}
+.mt-group:last-child{border-right:0}
+.mt-btn{min-width:32px;height:32px;padding:0 4px;border:1px solid transparent;border-radius:4px;background:transparent;font-size:12px;display:grid;place-items:center;cursor:pointer;color:#26343d;position:relative}
+.mt-btn:hover{background:#fff;border-color:#b6c4cc}
+.mt-btn .katex{font-size:1.05em}
+.mt-edit .mt-btn{color:#445a66}
+.mt-color span{font:700 16px Georgia,serif;border-bottom:3px solid #dc2626;line-height:1}
+.mt-color input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.mt math-field#mathField{border:0;border-radius:0;min-height:210px;font-size:26px;padding:12px 14px;box-shadow:none}
+.mt math-field#mathField:focus-within{box-shadow:none}
+.mt .math-status{border:0;min-height:210px;border-radius:0}
+.mt-foot{justify-content:flex-start}
+.btn.mt-insert{background:#7a919f;border-color:#6c8391;color:#fff;min-width:110px}
+.btn.mt-insert:hover{background:#6c8391}
 
 @media (max-width:980px){
   .home-grid{grid-template-columns:1fr}
@@ -357,11 +424,12 @@ body{--keyboard-zindex:200}
   .result-hero{grid-template-columns:1fr;justify-items:center;text-align:center}
   .stats{grid-template-columns:1fr}
   .review-actions{justify-content:center}
-  .calc{left:8px!important;right:8px!important;top:auto!important;bottom:8px;width:auto}
-  .calc-head{cursor:default}
-  .calc-screen{min-height:64px;padding:8px 12px}
-  .calc-keys{gap:5px;padding:10px}
-  .calc-keys button{height:31px}
+  .calc,.calc.large{left:6px!important;right:6px!important;top:auto!important;bottom:6px;width:auto}
+  .calc-head{cursor:default;padding:8px 10px 8px 16px}
+  .calc-body{padding:10px}
+  .calc-list{height:120px}
+  .cmain{gap:6px}
+  .ck{height:36px;font-size:14px}
 }
 </style>
 </head>
@@ -505,16 +573,18 @@ body{--keyboard-zindex:200}
 
 <!-- Equation editor -->
 <div id="mathModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="mathTitle">
-  <div class="modal">
+  <div class="modal wide">
     <div class="modal-head"><h3 id="mathTitle">Equation editor</h3><button class="btn icon ghost" data-close="mathModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
     <div class="modal-body">
-      <div id="mathStatus" class="math-status">Loading the equation editor…</div>
-      <math-field id="mathField" class="hidden" math-virtual-keyboard-policy="auto"></math-field>
-      <p class="math-hint">Type as you would write it. <kbd>/</kbd> makes a fraction, <kbd>^</kbd> a power, <kbd>sqrt</kbd> a root and <kbd>pi</kbd> gives π. Use the arrow keys to move between boxes.</p>
-      <div id="symbolTabs" class="tabs"></div>
-      <div id="symbolGrid" class="symbols"></div>
+      <div class="mt">
+        <div id="symbolTabs" class="mt-tabs" role="tablist"></div>
+        <div id="symbolGrid" class="mt-bar"></div>
+        <div id="mathStatus" class="math-status">Loading the equation editor…</div>
+        <math-field id="mathField" class="hidden" math-virtual-keyboard-policy="auto"></math-field>
+      </div>
+      <p class="math-hint">Type as you would write it: <kbd>/</kbd> makes a fraction, <kbd>^</kbd> a power, <kbd>_</kbd> a subscript, <kbd>sqrt</kbd> a root and <kbd>pi</kbd> gives π. Arrow keys move between boxes; <kbd>Enter</kbd> inserts.</p>
     </div>
-    <div class="modal-foot"><button class="btn" data-close="mathModal">Cancel</button><button id="insertMath" class="btn primary">Insert into answer</button></div>
+    <div class="modal-foot mt-foot"><button id="insertMath" class="btn mt-insert">Insert</button><button class="btn" data-close="mathModal">Cancel</button></div>
   </div>
 </div>
 
@@ -567,14 +637,36 @@ body{--keyboard-zindex:200}
 </div>
 
 <!-- Calculator -->
-<div id="calc" class="calc hidden" tabindex="0" aria-label="Scientific calculator">
-  <div class="calc-head" id="calcHead" title="Drag to move"><strong><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 9h14M5 15h14"/></svg>Scientific calculator</strong><button id="calcClose" aria-label="Close calculator"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
-  <div class="calc-screen">
-    <div class="calc-status"><span id="calcAngleLabel">DEG</span><span id="calcAnsLabel"></span></div>
-    <div id="calcExpr" class="calc-expr"></div>
-    <div id="calcResult" class="calc-result">0</div>
+<div id="calc" class="calc hidden" role="dialog" aria-label="Scientific calculator">
+  <div class="calc-head" id="calcHead" title="Drag to move">
+    <strong>Scientific calculator</strong>
+    <div class="calc-hbtns">
+      <button type="button" id="calcSize" class="calc-hbtn" title="Larger / smaller" aria-label="Larger or smaller"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      <button type="button" id="calcMin" class="calc-hbtn" title="Minimise" aria-label="Minimise"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4v6H4M14 20v-6h6"/></svg></button>
+      <button type="button" id="calcClose" class="calc-hbtn" aria-label="Close calculator"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
   </div>
-  <div id="calcKeys" class="calc-keys"></div>
+  <div class="calc-body">
+    <div id="calcList" class="calc-list"></div>
+    <div class="calc-pad">
+      <div class="calc-padbar">
+        <div id="calcTabs" class="ctabs" role="tablist"><button type="button" data-tab="main">main</button><button type="button" data-tab="abc">abc</button><button type="button" data-tab="func">func</button></div>
+        <div id="calcAngle" class="cseg"><button type="button" data-angle="RAD">RAD</button><button type="button" data-angle="DEG">DEG</button></div>
+        <button type="button" id="calcUndo" class="cicon" title="Undo" aria-label="Undo"><svg width="20" height="18" viewBox="0 0 24 20" fill="currentColor"><path d="M9 3 2 9l7 6v-4h6a5 5 0 0 1 5 5v1h2v-1a7 7 0 0 0-7-7H9Z"/></svg></button>
+        <button type="button" id="calcRedo" class="cicon" title="Redo" aria-label="Redo"><svg width="20" height="18" viewBox="0 0 24 20" fill="currentColor"><path d="m15 3 7 6-7 6v-4H9a5 5 0 0 0-5 5v1H2v-1a7 7 0 0 1 7-7h6Z"/></svg></button>
+        <button type="button" id="calcClearAll" class="cclear">clear all</button>
+        <button type="button" id="calcWrench" class="cicon" title="Settings" aria-label="Settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="#666"><path d="M22.7 19.3 13.6 10.2c.9-2.3.4-5-1.5-6.9A6.6 6.6 0 0 0 4.8 2l4.3 4.3-3 3L1.8 5A6.6 6.6 0 0 0 3.3 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2-2c.4-.4.4-1 0-1.4Z"/></svg></button>
+      </div>
+      <div id="calcKeys" class="calc-keys"></div>
+    </div>
+  </div>
+  <div id="calcSettings" class="calc-settings hidden">
+    <strong>Settings</strong>
+    <label>Angles <select id="csAngle"><option value="DEG">Degrees</option><option value="RAD">Radians</option></select></label>
+    <label>Show exact fractions <input type="checkbox" id="csFrac"></label>
+    <label>Decimal places <select id="csPlaces"><option value="auto">Auto</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="6">6</option><option value="8">8</option></select></label>
+    <button type="button" id="csDone" class="btn sm">Done</button>
+  </div>
 </div>
 
 <script>
@@ -1671,16 +1763,69 @@ function insertGraph() {
 
 /* ---------- Equation editor ---------- */
 // Each entry is a label, or [label, template]. In templates #@ takes what is left of the cursor, #0 the selection, #? an empty box.
-const SYMBOLS = {
-  Common: [['\\square^{2}', '#@^{2}'], ['\\square^{n}', '#@^{#?}'], ['\\square_{n}', '#@_{#?}'], ['\\frac{\\square}{\\square}', '\\frac{#0}{#?}'], ['\\sqrt{\\square}', '\\sqrt{#0}'], ['\\sqrt[3]{\\square}', '\\sqrt[3]{#0}'], ['\\sqrt[n]{\\square}', '\\sqrt[#?]{#0}'], ['(\\square)', '\\left(#0\\right)'], ['|\\square|', '\\left|#0\\right|'], '\\pm', '\\times', '\\div', '\\cdot', '\\neq', '\\approx', '\\le', '\\ge', '\\infty', '\\%', '\\pi'],
-  Greek: ['\\alpha', '\\beta', '\\gamma', '\\delta', '\\Delta', '\\theta', '\\lambda', '\\mu', '\\pi', '\\rho', '\\sigma', '\\Sigma', '\\tau', '\\phi', '\\omega', '\\Omega'],
-  Algebra: ['x=\\frac{-b\\pm\\sqrt{b^{2}-4ac}}{2a}', ['\\log_{\\square}\\square', '\\log_{#?}#0'], ['\\ln\\square', '\\ln #0'], ['e^{\\square}', 'e^{#0}'], 'f(x)', 'f^{-1}(x)', ['\\sum_{\\square}^{\\square}', '\\sum_{#?}^{#?}'], '\\Rightarrow', '\\Leftrightarrow', '\\therefore'],
-  Geometry: ['\\angle', '\\triangle', ['\\square^{\\circ}', '#@^{\\circ}'], '\\parallel', '\\perp', '\\cong', '\\sim', ['\\overline{\\square}', '\\overline{#0}'], ['\\vec{\\square}', '\\vec{#0}'], ['\\sin\\square', '\\sin #0'], ['\\cos\\square', '\\cos #0'], ['\\tan\\square', '\\tan #0']],
-  Calculus: ['\\frac{dy}{dx}', "f'(x)", ['\\int\\square\\,dx', '\\int #0\\,dx'], ['\\int_{\\square}^{\\square}', '\\int_{#?}^{#?}#?\\,dx'], ['\\lim_{\\square\\to\\square}', '\\lim_{#?\\to #?}'], '\\to'],
-  Sets: ['\\in', '\\notin', '\\subset', '\\subseteq', '\\cup', '\\cap', '\\emptyset', '\\mathbb{R}', '\\mathbb{Z}', '\\mathbb{N}', '\\forall', '\\exists'],
-  Science: ['\\rightarrow', '\\rightleftharpoons', 'H_{2}O', 'CO_{2}', '\\text{m s}^{-1}', '\\text{m s}^{-2}', ['\\times10^{\\square}', '\\times10^{#?}'], '\\Delta H', '\\text{mol dm}^{-3}', ['^{\\circ}\\text{C}', '^{\\circ}\\text{C}']],
-};
-let symbolTab = 'Common';
+// Equation editor palettes laid out like MathType (the editor AssessPrep uses): icon tabs, grouped buttons.
+// Each entry is a label, or [label, template]. In templates #@ takes what is left of the cursor, #0 the selection, #? an empty box.
+const B = '\\square';
+const MT_TABS = [
+  { title: 'General', icon: `\\sqrt{${B}}\\;\\tfrac{${B}}{${B}}`, groups: [
+    [[`\\frac{${B}}{${B}}`, '\\frac{#0}{#?}'], [`\\sqrt{${B}}`, '\\sqrt{#0}'], [`{${B}}/{${B}}`, '#@/#?'], [`\\sqrt[${B}]{${B}}`, '\\sqrt[#?]{#0}']],
+    [[`${B}^{${B}}`, '#@^{#?}'], [`${B}_{${B}}`, '#@_{#?}']],
+    [[`(${B})`, '\\left(#0\\right)'], [`|${B}|`, '\\left|#0\\right|'], [`[${B}]`, '\\left[#0\\right]'], [`\\{${B}\\}`, '\\left\\{#0\\right\\}']],
+    ['+', '\\times', '-', '/', '\\pm', '\\div'],
+    ['\\ge', '\\in', '\\cup', '\\le', '\\subset', '\\cap'],
+    ['\\emptyset', '\\infty', '\\pi'],
+  ] },
+  { title: 'Symbols', icon: '\\in\\infty', groups: [
+    ['=', '\\ne', '\\approx', '\\equiv', '\\sim', '\\cong', '\\propto', '<', '>', '\\le', '\\ge', '\\ll', '\\gg'],
+    ['\\in', '\\notin', '\\subset', '\\subseteq', '\\supset', '\\supseteq', '\\cup', '\\cap', '\\emptyset', '\\setminus', '\\mathbb{N}', '\\mathbb{Z}', '\\mathbb{Q}', '\\mathbb{R}', '\\mathbb{C}'],
+    ['\\forall', '\\exists', '\\nexists', '\\neg', '\\land', '\\lor', '\\Rightarrow', '\\Leftrightarrow', '\\therefore', '\\because'],
+    ['\\infty', '\\partial', '\\nabla', '^{\\circ}', "'", "''", '\\angle', '\\perp', '\\parallel', '\\triangle', '\\%', '\\hbar'],
+  ] },
+  { title: 'Arrows', icon: '\\rightarrow\\!\\cdot^{\\cdot}', groups: [
+    ['\\rightarrow', '\\leftarrow', '\\leftrightarrow', '\\Rightarrow', '\\Leftarrow', '\\Leftrightarrow', '\\uparrow', '\\downarrow', '\\updownarrow', '\\rightleftharpoons', '\\rightharpoonup', '\\mapsto', '\\longrightarrow', '\\Longrightarrow', '\\nearrow', '\\searrow'],
+    [[`\\xrightarrow{${B}}`, '\\xrightarrow{#?}'], [`\\xleftarrow{${B}}`, '\\xleftarrow{#?}'], [`\\overset{${B}}{\\rightleftharpoons}`, '\\overset{#?}{\\rightleftharpoons}']],
+    ['\\ldots', '\\cdots', '\\vdots', '\\ddots', '\\cdot'],
+  ] },
+  { title: 'Greek', icon: '\\alpha\\,\\Omega', groups: [
+    ['\\alpha', '\\beta', '\\gamma', '\\delta', '\\epsilon', '\\zeta', '\\eta', '\\theta', '\\iota', '\\kappa', '\\lambda', '\\mu', '\\nu', '\\xi', '\\pi', '\\rho', '\\sigma', '\\tau', '\\upsilon', '\\phi', '\\chi', '\\psi', '\\omega', '\\varphi'],
+    ['\\Gamma', '\\Delta', '\\Theta', '\\Lambda', '\\Xi', '\\Pi', '\\Sigma', '\\Upsilon', '\\Phi', '\\Psi', '\\Omega'],
+  ] },
+  { title: 'Matrices', icon: `\\left[\\begin{smallmatrix}${B}&${B}\\\\${B}&${B}\\end{smallmatrix}\\right]\\left\\{\\begin{smallmatrix}${B}\\\\${B}\\end{smallmatrix}\\right.`, groups: [
+    [[`\\begin{pmatrix}${B}&${B}\\\\${B}&${B}\\end{pmatrix}`, '\\begin{pmatrix}#?&#?\\\\#?&#?\\end{pmatrix}'], [`\\begin{bmatrix}${B}&${B}\\\\${B}&${B}\\end{bmatrix}`, '\\begin{bmatrix}#?&#?\\\\#?&#?\\end{bmatrix}'],
+      [`\\begin{pmatrix}${B}&${B}&${B}\\\\${B}&${B}&${B}\\\\${B}&${B}&${B}\\end{pmatrix}`, '\\begin{pmatrix}#?&#?&#?\\\\#?&#?&#?\\\\#?&#?&#?\\end{pmatrix}'], [`\\begin{vmatrix}${B}&${B}\\\\${B}&${B}\\end{vmatrix}`, '\\begin{vmatrix}#?&#?\\\\#?&#?\\end{vmatrix}']],
+    [[`\\begin{pmatrix}${B}\\\\${B}\\end{pmatrix}`, '\\begin{pmatrix}#?\\\\#?\\end{pmatrix}'], [`\\begin{pmatrix}${B}\\\\${B}\\\\${B}\\end{pmatrix}`, '\\begin{pmatrix}#?\\\\#?\\\\#?\\end{pmatrix}'], [`\\begin{pmatrix}${B}&${B}\\end{pmatrix}`, '\\begin{pmatrix}#?&#?\\end{pmatrix}']],
+    [[`\\begin{cases}${B}\\\\${B}\\end{cases}`, '\\begin{cases}#?\\\\#?\\end{cases}'], [`\\begin{cases}${B}&${B}\\\\${B}&${B}\\end{cases}`, '\\begin{cases}#?&#?\\\\#?&#?\\end{cases}']],
+  ] },
+  { title: 'Scripts and layout', icon: `${B}^{${B}}\\,\\overset{${B}}{${B}}`, groups: [
+    [[`${B}^{${B}}`, '#@^{#?}'], [`${B}_{${B}}`, '#@_{#?}'], [`${B}_{${B}}^{${B}}`, '#@_{#?}^{#?}'], [`{}^{${B}}${B}`, '{}^{#?}#?'], [`{}_{${B}}^{${B}}${B}`, '{}_{#?}^{#?}#?']],
+    [[`\\overset{${B}}{${B}}`, '\\overset{#?}{#0}'], [`\\underset{${B}}{${B}}`, '\\underset{#?}{#0}']],
+  ] },
+  { title: 'Brackets and accents', icon: `(${B})\\,\\hat{${B}}`, groups: [
+    [[`(${B})`, '\\left(#0\\right)'], [`[${B}]`, '\\left[#0\\right]'], [`\\{${B}\\}`, '\\left\\{#0\\right\\}'], [`|${B}|`, '\\left|#0\\right|'], [`\\|${B}\\|`, '\\left\\|#0\\right\\|'], [`\\langle ${B}\\rangle`, '\\left\\langle #0\\right\\rangle'], [`\\lfloor ${B}\\rfloor`, '\\left\\lfloor #0\\right\\rfloor'], [`\\lceil ${B}\\rceil`, '\\left\\lceil #0\\right\\rceil']],
+    [[`\\hat{${B}}`, '\\hat{#0}'], [`\\bar{${B}}`, '\\bar{#0}'], [`\\vec{${B}}`, '\\vec{#0}'], [`\\dot{${B}}`, '\\dot{#0}'], [`\\ddot{${B}}`, '\\ddot{#0}'], [`\\tilde{${B}}`, '\\tilde{#0}'], [`\\overline{${B}}`, '\\overline{#0}'], [`\\underline{${B}}`, '\\underline{#0}'], [`\\overrightarrow{${B}}`, '\\overrightarrow{#0}'], [`\\overbrace{${B}}^{${B}}`, '\\overbrace{#0}^{#?}'], [`\\underbrace{${B}}_{${B}}`, '\\underbrace{#0}_{#?}']],
+  ] },
+  { title: 'Big operators', icon: '\\Sigma\\,\\cup', groups: [
+    [['\\sum', '\\sum'], [`\\sum_{${B}}^{${B}}`, '\\sum_{#?}^{#?}'], [`\\sum_{${B}}`, '\\sum_{#?}'], ['\\prod', '\\prod'], [`\\prod_{${B}}^{${B}}`, '\\prod_{#?}^{#?}'], ['\\coprod', '\\coprod']],
+    [['\\bigcup', '\\bigcup'], [`\\bigcup_{${B}}^{${B}}`, '\\bigcup_{#?}^{#?}'], ['\\bigcap', '\\bigcap'], [`\\bigcap_{${B}}^{${B}}`, '\\bigcap_{#?}^{#?}']],
+  ] },
+  { title: 'Calculus', icon: `\\int_{${B}}^{${B}}\\lim`, groups: [
+    [[`\\int ${B}\\,dx`, '\\int #0\\,dx'], [`\\int_{${B}}^{${B}}${B}\\,d${B}`, '\\int_{#?}^{#?}#?\\,d#?'], ['\\iint', '\\iint'], ['\\iiint', '\\iiint'], ['\\oint', '\\oint']],
+    [[`\\lim_{${B}\\to${B}}`, '\\lim_{#?\\to #?}'], ['\\lim_{x\\to\\infty}', '\\lim_{x\\to\\infty}']],
+    [['\\frac{d}{dx}', '\\frac{d}{dx}'], [`\\frac{d${B}}{d${B}}`, '\\frac{d#?}{d#?}'], [`\\frac{d^{2}${B}}{d${B}^{2}}`, '\\frac{d^{2}#?}{d#?^{2}}'], [`\\frac{\\partial ${B}}{\\partial ${B}}`, '\\frac{\\partial #?}{\\partial #?}'], ["f'(x)", "f'(x)"], ['\\Delta', '\\Delta'], ['\\nabla', '\\nabla']],
+  ] },
+];
+let symbolTab = 0;
+const green = tex => tex.replaceAll(B, '\\textcolor{#3d9a3d}{\\square}');
+const kRender = (tex, el, display = false) => { if (window.katex) katex.render(green(tex), el, { throwOnError: false, displayMode: display }); else el.textContent = tex; };
+const MT_EDIT = [
+  ['undo', 'Undo', '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>'],
+  ['redo', 'Redo', '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg>'],
+  ['cutToClipboard', 'Cut', '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8 16 19 4M16 16 5 4"/></svg>'],
+  ['copyToClipboard', 'Copy', '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>'],
+  ['pasteFromClipboard', 'Paste', '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6"/></svg>'],
+  ['bold', 'Bold', '<b style="font-family:Georgia,serif;font-size:16px">B</b>'],
+  ['text', 'Text mode (type words)', '<span style="font-family:Georgia,serif;font-size:16px;color:#7c3aed">T</span><span style="font-size:14px">|</span>'],
+];
 let editingMath = null;
 let mathLivePromise = null;
 function loadMathLive() {
@@ -1703,24 +1848,46 @@ function loadMathLive() {
   return mathLivePromise;
 }
 function renderSymbols() {
-  $('symbolTabs').innerHTML = Object.keys(SYMBOLS).map(k => `<button type="button" class="tab${k === symbolTab ? ' active' : ''}" data-tab="${k}">${k}</button>`).join('');
-  $('symbolGrid').innerHTML = '';
-  for (const entry of SYMBOLS[symbolTab]) {
-    const [label, template] = Array.isArray(entry) ? entry : [entry, entry];
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'sym';
-    if (window.katex) katex.render(label, b, { throwOnError: false }); else b.textContent = label;
-    b.onmousedown = e => e.preventDefault();
-    b.onclick = () => $('mathField').insert(template, { selectionMode: 'placeholder', focus: true });
-    $('symbolGrid').appendChild(b);
+  $('symbolTabs').innerHTML = MT_TABS.map((t, k) => `<button type="button" class="mt-tab${k === symbolTab ? ' on' : ''}" data-tab="${k}" title="${t.title}" aria-label="${t.title}"></button>`).join('');
+  $('symbolTabs').querySelectorAll('.mt-tab').forEach((b, k) => kRender(MT_TABS[k].icon, b));
+  const bar = $('symbolGrid');
+  bar.innerHTML = '';
+  for (const group of MT_TABS[symbolTab].groups) {
+    const g = document.createElement('div');
+    g.className = 'mt-group' + (group.length > 8 ? ' many' : '');
+    for (const entry of group) {
+      const [label, template] = Array.isArray(entry) ? entry : [entry, entry];
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'mt-btn';
+      b.title = label.replace(/\\textcolor\{[^}]*\}|\\square/g, '□');
+      kRender(label, b);
+      b.onmousedown = e => e.preventDefault();
+      b.onclick = () => $('mathField').insert(template, { selectionMode: 'placeholder', focus: true });
+      g.appendChild(b);
+    }
+    bar.appendChild(g);
   }
+  const ed = document.createElement('div');
+  ed.className = 'mt-group mt-edit';
+  ed.innerHTML = MT_EDIT.map(([c, t, svg]) => `<button type="button" class="mt-btn" data-cmd="${c}" title="${t}" aria-label="${t}">${svg}</button>`).join('')
+    + '<label class="mt-btn mt-color" title="Colour"><span>A</span><input type="color" value="#dc2626"></label>';
+  ed.onmousedown = e => { if (!e.target.closest('input')) e.preventDefault(); };
+  ed.onclick = e => {
+    const b = e.target.closest('[data-cmd]'); if (!b) return;
+    const mf = $('mathField'); mf.focus();
+    if (b.dataset.cmd === 'text') mf.executeCommand(['switchMode', mf.mode === 'text' ? 'math' : 'text']);
+    else if (b.dataset.cmd === 'bold') mf.applyStyle({ fontSeries: 'b' }, { operation: 'toggle' });
+    else mf.executeCommand(b.dataset.cmd);
+  };
+  ed.querySelector('input').oninput = e => { const mf = $('mathField'); mf.focus(); mf.applyStyle({ color: e.target.value }); ed.querySelector('.mt-color span').style.borderColor = e.target.value; };
+  bar.appendChild(ed);
 }
-$('symbolTabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { symbolTab = b.dataset.tab; renderSymbols(); } };
+$('symbolTabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { symbolTab = +b.dataset.tab; renderSymbols(); } };
 $('mathField').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); insertEquation(); } }, { capture: true });
 async function openEquation(existing = null) {
   editingMath = existing;
   $('mathTitle').textContent = existing ? 'Edit equation' : 'Equation editor';
-  $('insertMath').textContent = existing ? 'Update equation' : 'Insert into answer';
+  $('insertMath').textContent = existing ? 'Update' : 'Insert';
   renderSymbols();
   openModal('mathModal');
   const mf = $('mathField');
@@ -1907,144 +2074,293 @@ function checkSaved() {
 }
 checkSaved();
 
-/* ---------- Scientific calculator ---------- */
-const calc = { tokens: [], cursor: 0, ans: 0, angle: 'DEG', result: '0', error: false, fresh: false };
-// d = what the screen shows, e = what math.js evaluates
-const T = {
-  sin: { d: 'sin(', e: 'dsin(' }, cos: { d: 'cos(', e: 'dcos(' }, tan: { d: 'tan(', e: 'dtan(' },
-  asin: { d: 'sin⁻¹(', e: 'dasin(' }, acos: { d: 'cos⁻¹(', e: 'dacos(' }, atan: { d: 'tan⁻¹(', e: 'datan(' },
-  log: { d: 'log(', e: 'log10(' }, ln: { d: 'ln(', e: 'log(' }, pow10: { d: '10^(', e: '10^(' }, exp: { d: 'e^(', e: 'e^(' },
-  sq: { d: '²', e: '^2' }, cube: { d: '³', e: '^3' }, pow: { d: '^(', e: '^(' }, inv: { d: '⁻¹', e: '^(-1)' },
-  sqrt: { d: '√(', e: 'sqrt(' }, cbrt: { d: '∛(', e: 'cbrt(' }, root: { d: 'ˣ√', e: '§R§' },
-  fact: { d: '!', e: '!' }, nCr: { d: 'C', e: '§C§' }, nPr: { d: 'P', e: '§P§' }, abs: { d: 'Abs(', e: 'abs(' },
-  pi: { d: 'π', e: '(pi)' }, e: { d: 'e', e: '(e)' }, ans: { d: 'Ans', e: '(Ans)' }, EXP: { d: '×10^', e: '*10^' },
-  pct: { d: '%', e: '/100' }, lp: { d: '(', e: '(' }, rp: { d: ')', e: ')' }, neg: { d: '−', e: '-' },
-  add: { d: '+', e: '+' }, sub: { d: '−', e: '-' }, mul: { d: '×', e: '*' }, div: { d: '÷', e: '/' }, dot: { d: '.', e: '.' },
+/* ---------- Scientific calculator (Desmos-style, as embedded in AssessPrep) ---------- */
+const CALC_KEY = 'assessment_studio_calc_v2';
+const calc = { lines: [''], active: 0, angle: 'DEG', tab: 'main', fractions: true, places: 'auto', shift: false, large: false, min: false, ready: false };
+try { Object.assign(calc, JSON.parse(localStorage.getItem(CALC_KEY)) || {}); } catch {}
+calc.ready = false; calc.shift = false;
+function calcPersist() {
+  try { localStorage.setItem(CALC_KEY, JSON.stringify({ lines: calc.lines, angle: calc.angle, fractions: calc.fractions, places: calc.places, large: calc.large })); } catch {}
+}
+
+// Keypads. Each key: [label (HTML or \tex), class, action]. Actions: a LaTeX template to insert (#0 = selection, #? = box,
+// #@ = what is left of the cursor), or a command: '<' '>' 'del' 'enter' 'shift'.
+const tx = s => `\\${s}`;
+const CALC_PADS = {
+  main: [
+    [['$a^2', 'f', '#@^{2}'], ['$a^b', 'f', '#@^{#?}'], ['$|a|', 'f', '\\left|#0\\right|'], ['$\\sqrt{\\,}', 'f', '\\sqrt{#0}'], ['$\\sqrt[n]{\\,}', 'f', '\\sqrt[#?]{#0}'], ['$\\pi', 'f', '\\pi'], ['sin', 'f t', '\\sin\\left(#0\\right)'], ['cos', 'f t', '\\cos\\left(#0\\right)'], ['tan', 'f t', '\\tan\\left(#0\\right)'], ['(', 'f', '\\left(#0\\right)'], [')', 'f', ')'], [',', 'f', ',']],
+    [['7', 'n', '7'], ['8', 'n', '8'], ['9', 'n', '9'], ['÷', 'o', '\\div'], ['4', 'n', '4'], ['5', 'n', '5'], ['6', 'n', '6'], ['×', 'o', '\\times'], ['1', 'n', '1'], ['2', 'n', '2'], ['3', 'n', '3'], ['−', 'o', '-'], ['0', 'n', '0'], ['.', 'n', '.'], ['ans', 'o w', '\\operatorname{ans}'], ['+', 'o', '+']],
+    [['%', 'f', '\\%'], ['$\\frac{a}{b}', 'f', '\\frac{#0}{#?}'], ['←', 'f d', '<'], ['→', 'f d', '>'], ['⌫', 'd wide', 'del'], ['↵', 'enter wide', 'enter']],
+  ],
 };
-for (let n = 0; n <= 9; n++) T[n] = { d: String(n), e: String(n) };
-const BINARY = ['add', 'sub', 'mul', 'div', 'sq', 'cube', 'pow', 'inv', 'fact', 'nCr', 'nPr', 'root', 'pct'];
-const KEYS = [
-  [null, 'fn toggle', 'angle'], ['sin', 'fn', 'sin'], ['cos', 'fn', 'cos'], ['tan', 'fn', 'tan'], ['π', 'fn', 'pi'],
-  ['(−)', 'fn', 'neg'], ['sin⁻¹', 'fn', 'asin'], ['cos⁻¹', 'fn', 'acos'], ['tan⁻¹', 'fn', 'atan'], ['e', 'fn', 'e'],
-  ['x²', 'fn', 'sq'], ['x³', 'fn', 'cube'], ['xʸ', 'fn', 'pow'], ['x⁻¹', 'fn', 'inv'], ['n!', 'fn', 'fact'],
-  ['√', 'fn', 'sqrt'], ['∛', 'fn', 'cbrt'], ['ˣ√', 'fn', 'root'], ['log', 'fn', 'log'], ['ln', 'fn', 'ln'],
-  ['10ˣ', 'fn', 'pow10'], ['eˣ', 'fn', 'exp'], ['nCr', 'fn', 'nCr'], ['nPr', 'fn', 'nPr'], ['|x|', 'fn', 'abs'],
-  ['(', 'fn', 'lp'], [')', 'fn', 'rp'], ['%', 'fn', 'pct'], ['◀', 'fn', 'left'], ['▶', 'fn', 'right'],
-  ['7', 'num', 7], ['8', 'num', 8], ['9', 'num', 9], ['DEL', 'del', 'DEL'], ['AC', 'del', 'AC'],
-  ['4', 'num', 4], ['5', 'num', 5], ['6', 'num', 6], ['×', 'op', 'mul'], ['÷', 'op', 'div'],
-  ['1', 'num', 1], ['2', 'num', 2], ['3', 'num', 3], ['+', 'op', 'add'], ['−', 'op', 'sub'],
-  ['0', 'num', 0], ['.', 'num', 'dot'], ['×10ˣ', 'fn', 'EXP'], ['Ans', 'fn', 'ans'], ['=', 'eq', '='],
+const FUNC_GROUPS = [
+  ['Trig', [['sin', '\\sin\\left(#0\\right)'], ['cos', '\\cos\\left(#0\\right)'], ['tan', '\\tan\\left(#0\\right)'], ['csc', '\\csc\\left(#0\\right)'], ['sec', '\\sec\\left(#0\\right)'], ['cot', '\\cot\\left(#0\\right)'],
+    ['$\\sin^{-1}', '\\sin^{-1}\\left(#0\\right)'], ['$\\cos^{-1}', '\\cos^{-1}\\left(#0\\right)'], ['$\\tan^{-1}', '\\tan^{-1}\\left(#0\\right)'], ['$\\csc^{-1}', '\\csc^{-1}\\left(#0\\right)'], ['$\\sec^{-1}', '\\sec^{-1}\\left(#0\\right)'], ['$\\cot^{-1}', '\\cot^{-1}\\left(#0\\right)']]],
+  ['Logs and powers', [['ln', '\\ln\\left(#0\\right)'], ['log', '\\log\\left(#0\\right)'], ['$\\log_a', '\\log_{#?}\\left(#0\\right)'], ['$e^x', 'e^{#0}'], ['$10^x', '10^{#0}'], ['$x^{-1}', '#@^{-1}'], ['$a^3', '#@^{3}'], ['$\\sqrt[3]{\\,}', '\\sqrt[3]{#0}'], ['$e', 'e'], ['$x!', '!']]],
+  ['Statistics', [['mean', '\\operatorname{mean}\\left(#0\\right)'], ['median', '\\operatorname{median}\\left(#0\\right)'], ['min', '\\operatorname{min}\\left(#0\\right)'], ['max', '\\operatorname{max}\\left(#0\\right)'], ['stdev', '\\operatorname{stdev}\\left(#0\\right)'], ['stdevp', '\\operatorname{stdevp}\\left(#0\\right)'], ['var', '\\operatorname{var}\\left(#0\\right)'], ['nCr', '\\operatorname{nCr}\\left(#0\\right)'], ['nPr', '\\operatorname{nPr}\\left(#0\\right)'], ['total', '\\operatorname{total}\\left(#0\\right)']]],
+  ['Number', [['round', '\\operatorname{round}\\left(#0\\right)'], ['floor', '\\operatorname{floor}\\left(#0\\right)'], ['ceil', '\\operatorname{ceil}\\left(#0\\right)'], ['abs', '\\left|#0\\right|'], ['mod', '\\operatorname{mod}\\left(#0\\right)'], ['gcd', '\\operatorname{gcd}\\left(#0\\right)'], ['lcm', '\\operatorname{lcm}\\left(#0\\right)'], ['sign', '\\operatorname{sign}\\left(#0\\right)']]],
 ];
-function renderCalcKeys() {
-  $('calcKeys').innerHTML = KEYS.map(([label, cls, key]) =>
-    `<button type="button" class="${cls}" data-k="${key}">${label ?? calc.angle}</button>`).join('');
+const ABC_ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+
+function calcKeyHtml([label, cls, act]) {
+  const inner = label.startsWith('$') ? (window.katex ? katex.renderToString(label.slice(1), { throwOnError: false }) : esc(label.slice(1))) : esc(label);
+  const extra = act === 'enter' ? '<svg width="22" height="18" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 3v7a3 3 0 0 1-3 3H5"/><path d="m9 8-5 5 5 5"/></svg>'
+    : act === 'del' ? '<svg width="24" height="18" viewBox="0 0 26 20" fill="currentColor"><path d="M8 2h15a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8L1 10Z"/><path d="m12 6 8 8m0-8-8 8" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>' : '';
+  return `<button type="button" class="ck ${cls}" data-k="${esc(act)}" aria-label="${esc(label.replace(/^\$/, ''))}">${extra || inner}</button>`;
 }
-function calcExprString() {
-  let e = calc.tokens.map(t => t.e).join('');
-  const open = (e.match(/\(/g) || []).length - (e.match(/\)/g) || []).length;
-  if (open > 0) e += ')'.repeat(open);
-  const operand = '(\\d+(?:\\.\\d+)?|\\([^()§]*\\))';
-  e = e.replace(new RegExp(`${operand}§C§${operand}`, 'g'), 'combinations($1,$2)')
-       .replace(new RegExp(`${operand}§P§${operand}`, 'g'), 'permutations($1,$2)')
-       .replace(new RegExp(`${operand}§R§${operand}`, 'g'), 'nthRootOf($1,$2)');
-  if (e.includes('§')) throw new Error('syntax');
-  return e;
-}
-function formatNumber(n) {
-  if (Math.abs(n) < 1e-12) return '0';
-  const abs = Math.abs(n);
-  if (abs >= 1e10 || abs < 1e-6) {
-    const [m, x] = n.toExponential(8).split('e');
-    return `${String(+m)}×10^${+x}`;
+function renderCalcPad() {
+  const pad = $('calcKeys');
+  pad.dataset.tab = calc.tab;
+  if (calc.tab === 'main') {
+    pad.innerHTML = `<div class="cmain">${CALC_PADS.main.map((block, k) => `<div class="cblock b${k}">${block.map(calcKeyHtml).join('')}</div>`).join('')}</div>`;
+  } else if (calc.tab === 'abc') {
+    const L = ch => calc.shift ? ch.toUpperCase() : ch;
+    pad.innerHTML = `<div class="cabc">${ABC_ROWS.map((row, r) => `<div class="crow">${r === 2 ? calcKeyHtml(['⇧', `f wide${calc.shift ? ' on' : ''}`, 'shift']) : ''}${[...row].map(ch => calcKeyHtml([L(ch), 'f l', L(ch)])).join('')}${r === 2 ? calcKeyHtml(['⌫', 'f wide', 'del']) : ''}</div>`).join('')}
+      <div class="crow">${[['$\\theta', 'f', '\\theta'], ['$a_b', 'f', '#@_{#?}'], ['=', 'f', '='], ['!', 'f', '!'], ['$\\pi', 'f', '\\pi'], ['←', 'f d', '<'], ['→', 'f d', '>'], ['↵', 'enter wide', 'enter']].map(calcKeyHtml).join('')}</div></div>`;
+  } else {
+    pad.innerHTML = `<div class="cfunc">${FUNC_GROUPS.map(([title, keys]) => `<div class="cfg"><div class="cfg-title">${title}</div><div class="cfg-keys">${keys.map(([l, a]) => calcKeyHtml([l, 'f', a])).join('')}</div></div>`).join('')}</div>
+      <div class="crow cfunc-nav">${[['(', 'f', '\\left(#0\\right)'], [')', 'f', ')'], [',', 'f', ','], ['←', 'f d', '<'], ['→', 'f d', '>'], ['⌫', 'd wide', 'del'], ['↵', 'enter wide', 'enter']].map(calcKeyHtml).join('')}</div>`;
   }
-  return String(+n.toPrecision(10));
+  document.querySelectorAll('#calcTabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === calc.tab));
+  document.querySelectorAll('#calcAngle [data-angle]').forEach(b => b.classList.toggle('on', b.dataset.angle === calc.angle));
 }
+
+/* LaTeX from a calculator line → a math.js expression */
+const GREEK = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta', 'iota', 'kappa', 'lambda', 'mu', 'nu', 'xi', 'rho', 'sigma', 'tau', 'phi', 'chi', 'psi', 'omega'];
+const CALC_WORDS = new Set(['pi', 'ans', 'Infinity', 'mean', 'median', 'min', 'max', 'stdev', 'stdevp', 'var', 'nCr', 'nPr', 'total', 'round', 'floor', 'ceil', 'mod', 'gcd', 'lcm', 'sign', 'abs', 'sqrt', 'nthRoot', 'log', 'log10', 'exp', 'Dsin', 'Dcos', 'Dtan', 'Dcsc', 'Dsec', 'Dcot', 'Dasin', 'Dacos', 'Datan', 'Dacsc', 'Dasec', 'Dacot', ...GREEK]);
+const TRIG = ['sin', 'cos', 'tan', 'csc', 'sec', 'cot'];
+function texToExpr(tex) {
+  const s = String(tex);
+  let i = 0;
+  const peekCmd = () => { const m = /^\\([a-zA-Z]+|.)/.exec(s.slice(i)); return m ? m[1] : null; };
+  const skip = () => { while (i < s.length && /\s/.test(s[i])) i++; };
+  // One argument: {…}, a command, or a single character.
+  const arg = () => {
+    skip();
+    if (s[i] === '{') {
+      let depth = 0, j = i;
+      for (; j < s.length; j++) { if (s[j] === '{') depth++; else if (s[j] === '}' && --depth === 0) break; }
+      const inner = s.slice(i + 1, j); i = j + 1;
+      return texToExpr(inner);
+    }
+    if (s[i] === '\\') { const c = peekCmd(); i += c.length + 1; return command(c); }
+    return s[i++] ?? '';
+  };
+  const rawArg = () => { skip(); if (s[i] !== '{') return s[i++] ?? ''; let d = 0, j = i; for (; j < s.length; j++) { if (s[j] === '{') d++; else if (s[j] === '}' && --d === 0) break; } const r = s.slice(i + 1, j); i = j + 1; return r; };
+  const absStack = [];
+  function command(c) {
+    if (['frac', 'dfrac', 'tfrac'].includes(c)) { const a = arg(), b = arg(); return `((${a})/(${b}))`; }
+    if (c === 'sqrt') { skip(); if (s[i] === '[') { const j = s.indexOf(']', i); const n = texToExpr(s.slice(i + 1, j)); i = j + 1; return `nthRoot((${arg()}),(${n}))`; } return `sqrt(${arg()})`; }
+    if (c === 'left') { skip(); const d = s[i] === '\\' ? (i += 2, s[i - 1]) : s[i++]; if (d === '|') { absStack.push(1); return 'abs('; } return '('; }
+    if (c === 'right') { skip(); s[i] === '\\' ? (i += 2) : i++; return ')'; }
+    if (c === 'times' || c === 'cdot') return '*';
+    if (c === 'div') return '/';
+    if (c === '%') return '/100';
+    if (c === 'pi') return ' pi ';
+    if (c === 'infty') return ' Infinity ';
+    if (c === 'theta') return ' theta ';
+    if (GREEK.includes(c)) return ` ${c} `;
+    // MathLive may write \operatorname{\mathrm{nCr}}: keep only the word.
+    if (c === 'operatorname' || c === 'mathrm' || c === 'text' || c === 'mathit') return ` ${rawArg().replace(/\\[a-zA-Z]+/g, '').replace(/[{}\\\s]/g, '')} `;
+    if (c === 'ln') return ' log';
+    if (c === 'exp') return ' exp';
+    if (c === 'log') { skip(); if (s[i] === '_') { i++; const b = arg(); return ` (1/log(${b}))*log`; } return ' log10'; }
+    if (TRIG.includes(c) || ['arcsin', 'arccos', 'arctan'].includes(c)) {
+      let name = c.startsWith('arc') ? `a${c.slice(3)}` : c;
+      skip();
+      if (s.slice(i, i + 5) === '^{-1}') { i += 5; name = `a${name}`; }
+      return ` D${name}`;
+    }
+    if (c === 'mid' || c === 'vert') return '|';
+    if ([',', ';', ':', '!', ' ', 'quad', 'qquad'].includes(c)) return '';
+    if (c === '{' || c === '}') return '';
+    throw new Error(`Unknown \\${c}`);
+  }
+  let out = '';
+  while (i < s.length) {
+    const ch = s[i];
+    if (ch === '\\') { const c = peekCmd(); i += c.length + 1; out += command(c); continue; }
+    if (ch === '^') { i++; out += `^(${arg()})`; continue; }
+    if (ch === '_') { i++; out += `_${rawArg().replace(/[^A-Za-z0-9]/g, '')}`; continue; }
+    if (ch === '{' ) { out += `(${arg()})`; continue; }
+    if (ch === '}') { i++; continue; }
+    if (ch === '|') {
+      i++;
+      const prev = out.trim().slice(-1);
+      if (absStack.length && prev && !/[+\-*/^(,=]/.test(prev)) { absStack.pop(); out += ')'; } else { absStack.push(1); out += 'abs('; }
+      continue;
+    }
+    if (ch === '[') { i++; out += '('; continue; }
+    if (ch === ']') { i++; out += ')'; continue; }
+    out += ch; i++;
+  }
+  // Letters typed next to each other are separate variables (ab = a·b), except for known words.
+  return out.replace(/[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)?/g, w => CALC_WORDS.has(w) || w.length === 1 || /^[A-Za-z]_[A-Za-z0-9]+$/.test(w) || /^log10$/.test(w) ? w : [...w].join('*'));
+}
+
 function calcScope() {
-  const toRad = x => calc.angle === 'DEG' ? x * Math.PI / 180 : x;
-  const fromRad = x => calc.angle === 'DEG' ? x * 180 / Math.PI : x;
-  const exactTrig = (fn, x) => { const v = fn(toRad(x)); return Math.abs(v) < 1e-12 ? 0 : v; };
+  const deg = calc.angle === 'DEG';
+  const toR = x => deg ? x * Math.PI / 180 : x, fromR = x => deg ? x * 180 / Math.PI : x;
+  const clean = v => Math.abs(v) < 1e-12 ? 0 : v;
+  const inv = (f, x) => { const v = f(x); if (Number.isNaN(v)) throw new Error('undefined'); return fromR(v); };
+  const flat = args => args.flatMap(a => (a && a.toArray ? a.toArray() : Array.isArray(a) ? a : [a])).flat(Infinity);
   return {
-    Ans: calc.ans, pi: Math.PI, e: Math.E,
-    dsin: x => exactTrig(Math.sin, x), dcos: x => exactTrig(Math.cos, x),
-    dtan: x => { if (calc.angle === 'DEG' && Math.abs(((x % 180) + 180) % 180 - 90) < 1e-9) throw new Error('math'); return exactTrig(Math.tan, x); },
-    dasin: x => { if (Math.abs(x) > 1) throw new Error('math'); return fromRad(Math.asin(x)); },
-    dacos: x => { if (Math.abs(x) > 1) throw new Error('math'); return fromRad(Math.acos(x)); },
-    datan: x => fromRad(Math.atan(x)),
-    nthRootOf: (n, x) => { if (x < 0 && n % 2 === 1) return -Math.pow(-x, 1 / n); return Math.pow(x, 1 / n); },
+    e: Math.E, pi: Math.PI,
+    Dsin: x => clean(Math.sin(toR(x))), Dcos: x => clean(Math.cos(toR(x))),
+    Dtan: x => { if (deg && Math.abs(((x % 180) + 180) % 180 - 90) < 1e-9) throw new Error('undefined'); return clean(Math.tan(toR(x))); },
+    Dcsc: x => 1 / clean(Math.sin(toR(x))), Dsec: x => 1 / clean(Math.cos(toR(x))), Dcot: x => 1 / clean(Math.tan(toR(x))),
+    Dasin: x => inv(Math.asin, x), Dacos: x => inv(Math.acos, x), Datan: x => fromR(Math.atan(x)),
+    Dacsc: x => inv(Math.asin, 1 / x), Dasec: x => inv(Math.acos, 1 / x), Dacot: x => fromR(Math.atan(1 / x)),
+    nthRoot: (x, n) => (x < 0 && Math.round(n) % 2 === 1 ? -Math.pow(-x, 1 / n) : Math.pow(x, 1 / n)),
+    mean: (...a) => math.mean(flat(a)), median: (...a) => math.median(flat(a)), min: (...a) => Math.min(...flat(a)), max: (...a) => Math.max(...flat(a)),
+    stdev: (...a) => math.std(flat(a), 'unbiased'), stdevp: (...a) => math.std(flat(a), 'uncorrected'), var: (...a) => math.variance(flat(a), 'unbiased'), total: (...a) => math.sum(flat(a)),
+    nCr: (n, r) => math.combinations(n, r), nPr: (n, r) => math.permutations(n, r),
+    round: (x, d = 0) => math.round(x, d), floor: x => Math.floor(x), ceil: x => Math.ceil(x), sign: x => Math.sign(x),
+    mod: (a, b) => ((a % b) + b) % b, gcd: (...a) => math.gcd(...flat(a)), lcm: (...a) => math.lcm(...flat(a)),
   };
 }
-function calcEvaluate() {
-  if (!calc.tokens.length) return;
+function fmtCalc(v) {
+  if (typeof v !== 'number') return null;
+  if (Number.isNaN(v)) return 'undefined';
+  if (!Number.isFinite(v)) return v > 0 ? '\\infty' : '-\\infty';
+  if (Math.abs(v) < 1e-12) return '0';
+  if (calc.places !== 'auto') return String(Number(v.toFixed(+calc.places)));
+  const a = Math.abs(v);
+  if (a >= 1e12 || a < 1e-6) { const [m, x] = v.toExponential(9).split('e'); return `${+m}\\times10^{${+x}}`; }
+  return String(+v.toPrecision(12));
+}
+function asFraction(v) {
+  if (!calc.fractions || typeof v !== 'number' || !Number.isFinite(v) || Number.isInteger(v)) return null;
   try {
-    if (!window.math) throw new Error('engine');
-    let v = math.evaluate(calcExprString(), calcScope());
-    if (v && typeof v === 'object' && 're' in v) {
-      if (Math.abs(v.im) > 1e-12) throw new Error('math');
-      v = v.re;
+    const f = math.fraction(v);
+    if (Number(f.d) > 1000 || Math.abs(Number(f.n) / Number(f.d) * Number(f.s) - v) > 1e-12) return null;
+    return `${f.s < 0 ? '-' : ''}\\frac{${f.n}}{${f.d}}`;
+  } catch { return null; }
+}
+// Evaluate every line in order: earlier lines can define variables (a=5), and ans is the previous answer.
+function calcEvaluateAll() {
+  if (!window.math) return;
+  const scope = calcScope();
+  let ans = 0;
+  calc.lines.forEach((latex, k) => {
+    const out = document.querySelector(`#calcList [data-line="${k}"] .cout`);
+    if (!out) return;
+    out.className = 'cout'; out.innerHTML = ''; out.title = ''; delete out.dataset.value; delete out.dataset.state;
+    const tex = String(latex || '').trim();
+    if (!tex) return;
+    try {
+      let expr = texToExpr(tex), name = null;
+      const m = /^\s*([A-Za-z](?:_[A-Za-z0-9]+)?|theta|alpha|beta)\s*=(?!=)(.*)$/.exec(expr);
+      if (m) { name = m[1]; expr = m[2]; }
+      if (!expr.trim()) return;
+      let v = math.evaluate(expr, Object.assign(scope, { ans }));
+      if (v && typeof v === 'object' && 're' in v) { if (Math.abs(v.im) > 1e-12) throw new Error('undefined'); v = v.re; }
+      if (v && typeof v === 'object' && v.valueOf && typeof v.valueOf() === 'number') v = v.valueOf();
+      const shown = fmtCalc(v);
+      if (shown === null) return;
+      out.dataset.value = String(v);
+      if (name) { scope[name] = v; if (/^-?\d+(\.\d+)?$/.test(m[2].trim())) { out.classList.add('assign'); return; } }
+      ans = Number.isFinite(v) ? v : ans;
+      const frac = asFraction(v);
+      const showFrac = frac && calc.lines._dec?.[k] !== true;
+      const tex2 = showFrac ? frac : shown;
+      out.innerHTML = `<span class="cval">${window.katex ? katex.renderToString(`=${tex2}`, { throwOnError: false }) : '= ' + esc(tex2)}</span>${frac ? `<button type="button" class="cfrac" data-toggle="${k}" title="${showFrac ? 'Show as a decimal' : 'Show as a fraction'}">${window.katex ? katex.renderToString(showFrac ? '0.\\!\\overline{\\,}' : '\\tfrac{a}{b}', { throwOnError: false }) : '⇄'}</button>` : ''}`;
+      out.classList.add('ok');
+    } catch (e) {
+      const msg = String(e.message || e);
+      if (/Unexpected end|Parenthesis|Unexpected (operator|type)|Value expected/i.test(msg)) return; // still being typed
+      out.classList.add('err'); out.dataset.state = 'error';
+      out.innerHTML = '<span class="cwarn">!</span>';
+      out.title = /Undefined symbol (\w+)/.test(msg) ? `${msg.match(/Undefined symbol (\w+)/)[1]} is not defined` : msg === 'undefined' ? 'Undefined' : msg.replace(/\(char \d+\)/, '').trim();
     }
-    if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error('math');
-    calc.ans = Math.abs(v) < 1e-12 ? 0 : v;
-    calc.result = formatNumber(calc.ans);
-    calc.error = false;
-  } catch (err) {
-    calc.error = true;
-    calc.result = err.message === 'engine' ? 'Calculator still loading'
-      : err instanceof SyntaxError || err.message === 'syntax' ? 'Syntax ERROR' : 'Math ERROR';
-  }
-  calc.fresh = true;
-  renderCalc();
+  });
 }
-function calcInsert(key) {
-  if (calc.fresh) {
-    // After "=", an operator continues from Ans; anything else starts a new calculation.
-    calc.tokens = !calc.error && BINARY.includes(key) ? [T.ans] : [];
-    calc.cursor = calc.tokens.length;
-    calc.fresh = false;
-  }
-  calc.tokens.splice(calc.cursor, 0, T[key]);
-  calc.cursor++;
+
+/* Lines */
+function calcField(k) { return document.querySelector(`#calcList [data-line="${k}"] math-field`); }
+function renderCalcLines(focusIndex = calc.active) {
+  const list = $('calcList');
+  list.innerHTML = calc.lines.map((_, k) => `<div class="cline${k === calc.active ? ' active' : ''}" data-line="${k}"><span class="cnum">${k + 1}</span><math-field class="calc-mf" math-virtual-keyboard-policy="manual" smart-fence="true"></math-field><div class="cout"></div></div>`).join('');
+  calc.lines.forEach((latex, k) => {
+    const mf = calcField(k);
+    mf.value = latex;
+    mf.menuItems = [];
+    mf.addEventListener('focus', () => { calc.active = k; list.querySelectorAll('.cline').forEach(l => l.classList.toggle('active', +l.dataset.line === k)); });
+    mf.addEventListener('input', () => { calc.lines[k] = mf.getValue('latex'); calcEvaluateAll(); calcPersist(); });
+    mf.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); calcNewLine(); }
+      else if (e.key === 'ArrowUp' && k > 0) { e.preventDefault(); calcField(k - 1).focus(); }
+      else if (e.key === 'ArrowDown' && k < calc.lines.length - 1) { e.preventDefault(); calcField(k + 1).focus(); }
+      else if (e.key === 'Backspace' && !mf.value && calc.lines.length > 1) { e.preventDefault(); calc.lines.splice(k, 1); calc.active = Math.max(0, k - 1); renderCalcLines(); calcPersist(); }
+      else if (e.key === 'Escape') closeCalc();
+    }, { capture: true });
+  });
+  calcEvaluateAll();
+  const f = calcField(Math.min(focusIndex, calc.lines.length - 1));
+  if (f) setTimeout(() => { f.focus(); f.executeCommand('moveToMathfieldEnd'); }, 0);
+  list.querySelector('.cline.active')?.scrollIntoView({ block: 'nearest' });
 }
-function calcPress(k) {
-  if (k === '=') return calcEvaluate();
-  if (k === 'AC') { Object.assign(calc, { tokens: [], cursor: 0, result: '0', error: false, fresh: false }); return renderCalc(); }
-  if (k === 'DEL') {
-    if (calc.fresh) { calc.fresh = false; calc.cursor = calc.tokens.length; }
-    if (calc.cursor > 0) { calc.tokens.splice(calc.cursor - 1, 1); calc.cursor--; }
-    return renderCalc();
-  }
-  if (k === 'angle') { calc.angle = calc.angle === 'DEG' ? 'RAD' : 'DEG'; renderCalcKeys(); return renderCalc(); }
-  if (k === 'left' || k === 'right') {
-    if (calc.fresh) { calc.fresh = false; calc.cursor = calc.tokens.length; }
-    calc.cursor = Math.max(0, Math.min(calc.tokens.length, calc.cursor + (k === 'left' ? -1 : 1)));
-    return renderCalc();
-  }
-  if (T[k]) { calcInsert(k); renderCalc(); }
+function calcNewLine() {
+  calc.lines.splice(calc.active + 1, 0, '');
+  calc.active++;
+  renderCalcLines();
+  calcPersist();
 }
-function renderCalc() {
-  const parts = calc.tokens.map(t => esc(t.d));
-  if (!calc.fresh) parts.splice(calc.cursor, 0, '<span class="caret"></span>');
-  $('calcExpr').innerHTML = parts.join('') + (calc.fresh ? ' =' : '');
-  const live = !calc.fresh && calc.tokens.length;
-  $('calcResult').textContent = live ? '' : calc.result;
-  $('calcResult').classList.toggle('err', calc.error && calc.fresh);
-  $('calcAngleLabel').textContent = calc.angle;
-  $('calcAnsLabel').textContent = calc.ans ? `Ans = ${formatNumber(calc.ans)}` : '';
+function calcPress(act) {
+  if (!calc.ready) return;
+  if (act === 'shift') { calc.shift = !calc.shift; renderCalcPad(); return; }
+  if (act === 'enter') return calcNewLine();
+  const mf = calcField(calc.active) || calcField(0);
+  if (!mf) return;
+  mf.focus();
+  if (act === '<') mf.executeCommand('moveToPreviousChar');
+  else if (act === '>') mf.executeCommand('moveToNextChar');
+  else if (act === 'del') mf.executeCommand('deleteBackward');
+  else mf.insert(act, { selectionMode: 'placeholder', format: 'latex' });
+  if (calc.shift && calc.tab === 'abc' && act.length === 1) { calc.shift = false; renderCalcPad(); }
+  calc.lines[calc.active] = mf.getValue('latex');
+  calcEvaluateAll(); calcPersist();
 }
-renderCalcKeys();
-renderCalc();
+async function initCalc() {
+  if (calc.ready) return;
+  $('calcList').innerHTML = '<div class="cloading">Loading the calculator…</div>';
+  try { await loadMathLive(); } catch { $('calcList').innerHTML = '<div class="cloading">The calculator could not load. Check your internet connection.</div>'; return; }
+  calc.ready = true;
+  renderCalcLines();
+}
+renderCalcPad();
 $('calcKeys').addEventListener('mousedown', e => e.preventDefault());
-$('calcKeys').onclick = e => { const b = e.target.closest('button[data-k]'); if (b) { calcPress(b.dataset.k); $('calc').focus({ preventScroll: true }); } };
-const KEYBOARD = { '+': 'add', '-': 'sub', '*': 'mul', 'x': 'mul', '/': 'div', '^': 'pow', '(': 'lp', ')': 'rp', '.': 'dot', '!': 'fact', '%': 'pct', 'Enter': '=', '=': '=', 'Backspace': 'DEL', 'Delete': 'AC', 'ArrowLeft': 'left', 'ArrowRight': 'right', 'p': 'pi', 's': 'sin', 'c': 'cos', 't': 'tan', 'l': 'log', 'n': 'ln', 'r': 'sqrt', 'e': 'e', 'a': 'ans' };
-$('calc').addEventListener('keydown', e => {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === 'Escape') { closeCalc(); return; }
-  const k = /^[0-9]$/.test(e.key) ? e.key : KEYBOARD[e.key];
-  if (k === undefined) return;
-  e.preventDefault();
-  calcPress(k);
+$('calcKeys').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) calcPress(b.dataset.k); });
+$('calcTabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { calc.tab = b.dataset.tab; renderCalcPad(); } };
+$('calcAngle').onclick = e => { const b = e.target.closest('[data-angle]'); if (b) { calc.angle = b.dataset.angle; renderCalcPad(); calcEvaluateAll(); calcPersist(); syncCalcSettings(); } };
+$('calcUndo').onclick = () => { const mf = calcField(calc.active); if (mf) { mf.executeCommand('undo'); calc.lines[calc.active] = mf.getValue('latex'); calcEvaluateAll(); } };
+$('calcRedo').onclick = () => { const mf = calcField(calc.active); if (mf) { mf.executeCommand('redo'); calc.lines[calc.active] = mf.getValue('latex'); calcEvaluateAll(); } };
+$('calcClearAll').onclick = () => { calc.lines = ['']; calc.active = 0; renderCalcLines(); calcPersist(); };
+['calcUndo', 'calcRedo', 'calcClearAll', 'calcWrench'].forEach(id => $(id).addEventListener('mousedown', e => e.preventDefault()));
+$('calcList').addEventListener('click', e => {
+  const t = e.target.closest('[data-toggle]');
+  if (t) { const k = +t.dataset.toggle; calc.lines._dec ||= {}; calc.lines._dec[k] = !calc.lines._dec[k]; calcEvaluateAll(); return; }
+  if (e.target === $('calcList')) calcField(calc.lines.length - 1)?.focus();
 });
-function openCalc() { $('calc').classList.remove('hidden'); $('calc').focus({ preventScroll: true }); }
-function closeCalc() { $('calc').classList.add('hidden'); }
+function syncCalcSettings() {
+  $('csAngle').value = calc.angle; $('csFrac').checked = calc.fractions; $('csPlaces').value = calc.places;
+}
+$('calcWrench').onclick = () => { syncCalcSettings(); $('calcSettings').classList.toggle('hidden'); };
+$('csAngle').onchange = e => { calc.angle = e.target.value; renderCalcPad(); calcEvaluateAll(); calcPersist(); };
+$('csFrac').onchange = e => { calc.fractions = e.target.checked; calcEvaluateAll(); calcPersist(); };
+$('csPlaces').onchange = e => { calc.places = e.target.value; calcEvaluateAll(); calcPersist(); };
+$('csDone').onclick = () => $('calcSettings').classList.add('hidden');
+$('calcSize').onclick = () => { calc.large = !calc.large; $('calc').classList.toggle('large', calc.large); calcPersist(); };
+$('calcMin').onclick = () => { calc.min = !calc.min; $('calc').classList.toggle('min', calc.min); $('calcMin').title = calc.min ? 'Restore' : 'Minimise'; };
+function openCalc() {
+  const el = $('calc');
+  renderCalcPad(); // KaTeX may have loaded since the page started
+
+  el.classList.remove('hidden', 'min'); calc.min = false;
+  el.classList.toggle('large', !!calc.large);
+  initCalc().then(() => calcField(calc.active)?.focus());
+}
+function closeCalc() { $('calc').classList.add('hidden'); $('calcSettings').classList.add('hidden'); }
 $('calcBtn').onclick = () => $('calc').classList.contains('hidden') ? openCalc() : closeCalc();
 $('calcClose').onclick = closeCalc;
 (() => {

@@ -58,11 +58,11 @@ All questions are on one page that scrolls down, as in AssessPrep; the number st
 
 ## Accounts (optional)
 
-Students can use the site as guests. Signing in (Google, or a 6-digit code by email) saves every finished test to **My tests**, sorted into Subject › Grade › Unit folders. After each saved test the AI notes the unit, what to improve and what went well, and one click makes a practice test on the weak areas. Students can turn on weekly practice emails and can delete their account and data from the account menu. Until the variables below are set, the sign-in buttons stay hidden and the site works as before.
+Students can use the site as guests. Signing in (Google, or a 6-digit code by email) saves every finished test to **My tests**, sorted into Subject › Grade › Unit folders. After each saved test the AI notes the unit, what to improve and what went well, and one click makes a practice test on the weak areas. Students can turn on weekly practice emails and can delete their account and data from the account menu. Until `GOOGLE_CLIENT_ID` (or the two email settings) is set, the sign-in box and My tests stay hidden and the site works as before.
 
 | Variable | Needed for | How to get it |
 | --- | --- | --- |
-| `SESSION_SECRET` | all sign-in | Any random text of 32+ characters. Mark it secret. |
+| `SESSION_SECRET` | optional | Any random text of 32+ characters, marked secret. If it is not set, the site makes one itself and keeps it in Netlify Blobs. |
 | `GOOGLE_CLIENT_ID` | Google sign-in | Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID → Web application. Add `https://assessmentstudio.netlify.app` under Authorised JavaScript origins. Not secret. |
 | `SMTP_USER` | email codes and weekly emails | The Gmail address that sends them. |
 | `SMTP_PASS` | email codes and weekly emails | A Gmail **app password** for that address (Google Account → Security → 2-Step Verification on → App passwords). Mark it secret. |

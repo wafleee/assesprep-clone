@@ -113,3 +113,16 @@ test('delete account removes the user and every saved test', async () => {
   const s = await accounts.store('attempts');
   assert.equal((await s.list({ prefix: `t/${accounts.uidFor('student@example.com')}/` })).blobs.length, 0);
 });
+
+test('without SESSION_SECRET a secret is made once and kept, so sign-in still works', async () => {
+  const saved = process.env.SESSION_SECRET;
+  delete process.env.SESSION_SECRET;
+  try {
+    assert.equal((await call('/auth/config')).data.ready, true);
+    const { status, data } = await call('/auth/google', { credential: 'good' });
+    assert.equal(status, 200);
+    assert.equal((await call('/me', {}, data.token)).status, 200);
+    const tampered = data.token.slice(0, -2) + (data.token.endsWith('AA') ? 'BB' : 'AA');
+    assert.equal((await call('/me', {}, tampered)).status, 401);
+  } finally { process.env.SESSION_SECRET = saved; }
+});

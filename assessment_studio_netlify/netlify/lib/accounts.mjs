@@ -1,7 +1,7 @@
 // Accounts: optional sign-in (Google or an emailed code), saved tests, weak-area analysis and practice emails.
 // Everything is stored in Netlify Blobs. A user's id is a hash of their email, so Google and email sign-in
 // reach the same account.
-import { createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 
 export const env = name => process.env[name] || '';
 const SESSION_DAYS = 30;
@@ -22,8 +22,19 @@ const getJson = async (s, key) => { const v = await s.get(key, { type: 'json' })
 /* ---------- Sessions ---------- */
 const b64url = buf => Buffer.from(buf).toString('base64url');
 export const uidFor = email => createHash('sha256').update(String(email).trim().toLowerCase()).digest('hex').slice(0, 32);
+// SESSION_SECRET if it is set; otherwise a random secret made once and kept in Netlify Blobs.
+let storedSecret = '';
+export async function loadSecret() {
+  if (env('SESSION_SECRET').length >= 16 || storedSecret) return;
+  try {
+    const s = await store('auth');
+    let v = await s.get('session-secret');
+    if (!v) { v = randomBytes(32).toString('hex'); await s.set('session-secret', v); v = (await s.get('session-secret')) || v; }
+    storedSecret = v;
+  } catch (e) { console.error(`[accounts] could not keep a session secret in Netlify Blobs: ${e.message}`); }
+}
 function secret() {
-  const s = env('SESSION_SECRET');
+  const s = env('SESSION_SECRET').length >= 16 ? env('SESSION_SECRET') : storedSecret;
   if (s.length < 16) throw new AuthError('Accounts are not set up yet: SESSION_SECRET is missing in Netlify.', 503);
   return s;
 }
@@ -126,10 +137,11 @@ async function analyse(attempt, callAI) {
 async function readIndex(attempts, uid) { return (await getJson(attempts, `idx/${uid}`)) || []; }
 
 /* ---------- Routes ---------- */
+secret.ok = () => { try { return secret().length >= 16; } catch { return false; } };
 export function accountRoutes({ callAI, json }) {
   const routes = {
     // What the sign-in box can offer.
-    '/auth/config': async () => json({ googleClientId: env('GOOGLE_CLIENT_ID'), emailLogin: mailReady(), ready: env('SESSION_SECRET').length >= 16 }),
+    '/auth/config': async () => json({ googleClientId: env('GOOGLE_CLIENT_ID'), emailLogin: mailReady(), ready: secret.ok() }),
 
     '/auth/google': async ({ body }) => {
       if (!env('GOOGLE_CLIENT_ID')) throw new AuthError('Google sign-in is not set up yet: GOOGLE_CLIENT_ID is missing in Netlify.', 503);
@@ -240,6 +252,7 @@ export function accountRoutes({ callAI, json }) {
   return async (route, req, body) => {
     const fn = routes[route];
     if (!fn) return null;
+    await loadSecret();
     const session = open.has(route) ? null : readSession(req);
     return fn({ session, body: body || {} });
   };

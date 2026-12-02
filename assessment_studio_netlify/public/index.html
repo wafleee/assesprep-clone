@@ -307,6 +307,68 @@ body{--keyboard-zindex:200}
 .sym{height:44px;border:1px solid var(--line);border-radius:9px;background:#fff;font-size:14px}
 .sym:hover{border-color:#a5b4fc;background:#fafaff}
 
+/* Accounts and My tests */
+.topbar-right{display:flex;align-items:center;gap:8px}
+.acct-slot{display:flex;align-items:center;gap:6px}
+.acct-chip{width:36px;height:36px;border-radius:50%;border:0;background:linear-gradient(135deg,#6366f1,#4338ca);color:#fff;font-weight:700;font-size:15px}
+.acct-menu{position:fixed;z-index:90;width:300px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-lg);padding:8px}
+.am-head{padding:10px 10px 12px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.am-head strong{display:block}.am-head span{font-size:13px;color:var(--muted);word-break:break-all}
+.am-row{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;padding:10px;border-radius:10px;cursor:pointer}
+.am-row:hover{background:#f8fafc}
+.am-row b{display:block;font-size:14px}.am-row small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.am-row input{width:18px;height:18px;margin-top:3px;accent-color:var(--primary)}
+.am-note{font-size:12px;color:var(--amber);padding:0 10px 8px}
+.am-item{display:block;width:100%;text-align:left;border:0;background:none;padding:10px;border-radius:10px;font-size:14px}
+.am-item:hover{background:#f1f5f9}.am-item.danger{color:var(--red)}
+.auth-card{width:min(440px,100%)}
+.auth-card .modal-body{display:grid;gap:14px;padding-top:6px}
+.auth-perks{display:grid;gap:8px;margin:0;padding:0;list-style:none;font-size:14px;color:var(--ink-2)}
+.auth-perks li{display:flex;gap:10px;align-items:flex-start}
+.auth-perks li:before{content:"";flex:none;width:18px;height:18px;margin-top:1px;border-radius:50%;background:var(--green-50) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23059669' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/12px no-repeat}
+.auth-optional{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--primary-600);background:var(--primary-50);border-radius:999px;padding:3px 10px}
+#authGoogle{display:flex;justify-content:center;min-height:44px}
+.auth-or{display:flex;align-items:center;gap:10px;color:var(--faint);font-size:12px}
+.auth-or:before,.auth-or:after{content:"";flex:1;height:1px;background:var(--line)}
+.auth-email{display:grid;gap:8px}
+.auth-email .row{display:flex;gap:8px}
+.auth-email .input{flex:1}
+.auth-small{font-size:12px;color:var(--muted);margin:0}
+.auth-guest{width:100%}
+.notice.ok{background:var(--green-50);color:var(--green)}
+.improve-box{margin-top:14px;padding:16px 18px;border:1px solid var(--primary-100);background:linear-gradient(180deg,#fafaff,#fff);border-radius:14px;display:grid;gap:10px}
+.improve-box p{margin:0;font-size:14px;color:var(--ink-2)}
+.improve-box .muted{color:var(--muted);font-size:13px}
+.improve-box .btn{justify-self:start}
+.ib-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.chips-list{display:flex;flex-wrap:wrap;gap:6px}
+.wchip{font-size:13px;padding:4px 10px;border-radius:999px;background:var(--amber-50);color:var(--amber);border:1px solid #fde68a}
+.library{max-width:1180px;margin:0 auto;padding:28px 24px 64px;display:grid;grid-template-columns:270px minmax(0,1fr);gap:24px;align-items:start}
+.lib-tree{padding:10px;position:sticky;top:84px;display:grid;gap:2px}
+.lib-node{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;text-align:left;padding:8px 10px;border-radius:9px;font-size:14px;color:var(--ink-2)}
+.lib-node:hover{background:#f1f5f9}
+.lib-node.on{background:var(--primary-50);color:var(--primary-600);font-weight:600}
+.lib-node svg{color:#f59e0b;flex:none}.lib-node.d2 svg{color:var(--primary)}
+.lib-node.d1{padding-left:26px}.lib-node.d2{padding-left:42px}
+.lib-node span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lib-node em{font-style:normal;font-size:12px;color:var(--faint)}
+.lib-crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-bottom:12px}
+.crumb{border:0;background:none;font-size:14px;font-weight:600;color:var(--primary-600);padding:2px 4px;border-radius:6px}
+.crumb:hover{background:var(--primary-50)}.lib-crumbs .sep{color:var(--faint)}
+.lib-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.lib-stats div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.lib-stats strong{display:block;font-size:22px}.lib-stats span{font-size:12px;color:var(--muted)}
+.lib-list{display:grid;gap:10px;margin-top:16px}
+.lib-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:grid;gap:10px}
+.lc-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.lc-top strong{display:block;font-size:15px}.lc-top span{font-size:13px;color:var(--muted)}
+.lc-score{flex:none;font-weight:800;font-size:16px;padding:4px 10px;border-radius:10px}
+.lc-score.good{background:var(--green-50);color:var(--green)}.lc-score.mid{background:var(--amber-50);color:var(--amber)}.lc-score.low{background:var(--red-50);color:var(--red)}
+.lc-actions{display:flex;gap:8px;flex-wrap:wrap}
+.lib-empty{text-align:center;padding:60px 20px;color:var(--muted)}
+.lib-empty h3{color:var(--ink);margin:0 0 6px}
+@media (max-width:860px){.library{grid-template-columns:1fr}.lib-tree{position:static}}
+
 /* Calculator (Desmos-style, as in AssessPrep) */
 .calc{position:fixed;z-index:50;top:84px;right:24px;width:480px;background:#fff;border:1px solid #d6d6d6;border-radius:16px;box-shadow:0 12px 40px rgba(15,23,42,.18);color:#222;outline:none;font-family:Inter,system-ui,sans-serif}
 .calc.large{width:640px}
@@ -439,6 +501,7 @@ body{--keyboard-zindex:200}
 <div id="homeScreen">
   <header class="topbar">
     <div class="brand"><div class="brand-mark">AS</div>Assessment Studio</div>
+    <div class="topbar-right"><div class="acct-slot"></div></div>
   </header>
   <main class="home">
     <div id="resumeBanner" class="banner hidden">
@@ -540,7 +603,7 @@ body{--keyboard-zindex:200}
 <div id="reviewScreen" class="hidden">
   <header class="topbar">
     <div class="brand"><div class="brand-mark">AS</div>Assessment Studio</div>
-    <button id="newTestTop" class="btn sm">New test</button>
+    <div class="topbar-right"><button id="newTestTop" class="btn sm">New test</button><div class="acct-slot"></div></div>
   </header>
   <main class="review">
     <div class="card result-hero">
@@ -558,8 +621,40 @@ body{--keyboard-zindex:200}
       </div>
     </div>
     <div id="reviewNotice"></div>
+    <div id="saveNotice"></div>
     <div id="reviewItems"></div>
   </main>
+</div>
+
+<!-- My tests -->
+<div id="libraryScreen" class="hidden">
+  <header class="topbar">
+    <div class="brand"><div class="brand-mark">AS</div>My tests</div>
+    <div class="topbar-right"><button id="libNewTest" class="btn sm primary">New test</button><div class="acct-slot"></div></div>
+  </header>
+  <main class="library"><aside id="libTree" class="lib-tree card" aria-label="Folders"></aside><section id="libMain"></section></main>
+</div>
+
+<!-- Sign in (optional) -->
+<div id="authModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+  <div class="modal auth-card">
+    <div class="modal-head"><div><span class="auth-optional">Optional</span><h3 id="authTitle" style="margin-top:8px">Save your progress</h3></div><button class="btn icon ghost" data-close="authModal" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+    <div class="modal-body">
+      <p id="authLead" style="margin:0;color:var(--ink-2);font-size:14px"></p>
+      <ul class="auth-perks"><li>Every test saved in subject, grade and unit folders</li><li>See what to improve after each test</li><li>One click to practise your weak areas</li><li>Optional weekly practice emails</li></ul>
+      <div id="authNotReady" class="notice info hidden" style="margin:0"><span>Sign-in isn't switched on for this site yet. You can keep using it as a guest.</span></div>
+      <div id="authGoogle"></div>
+      <div id="authOr" class="auth-or">or</div>
+      <form id="authEmailForm" class="auth-email" autocomplete="on">
+        <div id="authEmailRow" class="row"><input id="authEmail" class="input" type="email" placeholder="you@school.org" autocomplete="email" required></div>
+        <div id="authCodeRow" class="hidden" style="display:grid;gap:6px"><p id="authCodeNote" class="auth-small"></p><div class="row"><input id="authCode" class="input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code"><button type="button" id="authBack" class="btn ghost sm">Change email</button></div></div>
+        <button id="authEmailBtn" class="btn">Email me a code</button>
+      </form>
+      <div id="authError" class="form-error hidden" style="margin:0"></div>
+      <button type="button" id="authGuest" class="btn ghost auth-guest">Continue as guest</button>
+      <p class="auth-small">We store your email, name and saved tests only to run these features. You can delete your account and data at any time from the account menu.</p>
+    </div>
+  </div>
 </div>
 
 <!-- Submit confirm -->
@@ -852,7 +947,7 @@ function critPill(q) {
   return `<span class="pill" title="${esc(name)}">Criterion ${esc(q.criterion)}</span>`;
 }
 function show(screen) {
-  for (const id of ['homeScreen', 'testScreen', 'reviewScreen']) $(id).classList.toggle('hidden', id !== screen);
+  for (const id of ['homeScreen', 'testScreen', 'reviewScreen', 'libraryScreen']) $(id).classList.toggle('hidden', id !== screen);
   if (screen !== 'testScreen') closeCalc();
   window.scrollTo(0, 0);
 }
@@ -1083,7 +1178,7 @@ $('genCancel').onclick = () => { genController?.abort(); clearInterval(genTimer)
 /* ---------- Attempt state ---------- */
 let warnedFull = false;
 function save() {
-  if (!attempt) return;
+  if (!attempt || attempt.fromLibrary) return;
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(attempt)); warnedFull = false; }
   catch {
     if (!warnedFull) { warnedFull = true; alert('Your browser has no room left to save this test, probably because of large drawings. Your answers are kept while this page stays open, but remove a drawing or two so they can be saved again.'); }
@@ -1950,7 +2045,7 @@ function finishTest(reason) {
 }
 async function markWritten() {
   const pending = attempt.questions.map((q, i) => ({ q, i })).filter(({ q }) => !attempt.marks[q.id]);
-  if (!pending.length) { attempt.aiStatus = 'done'; save(); renderReview(); return; }
+  if (!pending.length) { attempt.aiStatus = 'done'; save(); renderReview(); if (!attempt.savedId) saveAttemptToAccount(); return; }
   attempt.aiStatus = 'pending'; attempt.aiError = '';
   renderReview();
   const c = attempt.config;
@@ -1974,6 +2069,7 @@ async function markWritten() {
   }
   save();
   renderReview();
+  if (attempt.aiStatus === 'done' && !attempt.savedId) saveAttemptToAccount();
 }
 function openReview() { show('reviewScreen'); renderReview(); }
 function resultClass(m, q) {
@@ -2009,6 +2105,7 @@ function renderReview() {
   else if (attempt.aiStatus === 'error') notice.innerHTML = `<div class="notice error"><span>Marking failed: ${esc(attempt.aiError)}</span><button class="btn sm" id="retryMark">Try again</button></div>`;
   else notice.innerHTML = '';
   $('retryMark') && ($('retryMark').onclick = markWritten);
+  renderSaveNotice();
 
   $('reviewItems').innerHTML = questions.map((q, i) => {
     const a = answers[i], m = marks[q.id];
@@ -2073,6 +2170,337 @@ function checkSaved() {
   $('resumeDiscard').onclick = () => { localStorage.removeItem(STORAGE_KEY); $('resumeBanner').classList.add('hidden'); };
 }
 checkSaved();
+
+/* ---------- Accounts (optional): sign-in, My tests library, practice from weak areas ---------- */
+const AUTH_KEY = 'assessment_studio_session';
+const WELCOME_KEY = 'assessment_studio_welcome_seen';
+const auth = { token: null, user: null, config: null, pendingAction: null, emailStep: 'email', email: '' };
+try { const s = JSON.parse(localStorage.getItem(AUTH_KEY)); if (s?.token) Object.assign(auth, { token: s.token, user: s.user }); } catch {}
+
+async function apiPost(path, body = {}) {
+  const res = await fetch(`/api${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(auth.token ? { authorization: `Bearer ${auth.token}` } : {}) }, body: JSON.stringify(body) });
+  let data = {};
+  try { data = await res.json(); } catch {}
+  if (res.status === 401 && auth.token && !path.startsWith('/auth/')) { signOut(false); throw Object.assign(new Error(data.error || 'Please sign in again.'), { status: 401 }); }
+  if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (HTTP ${res.status}).`), { status: res.status });
+  return data;
+}
+function setSession(token, user) {
+  Object.assign(auth, { token, user });
+  try { localStorage.setItem(AUTH_KEY, JSON.stringify({ token, user })); } catch {}
+  renderAccountChips();
+}
+function signOut(render = true) {
+  Object.assign(auth, { token: null, user: null });
+  try { localStorage.removeItem(AUTH_KEY); } catch {}
+  if (render) { renderAccountChips(); closeAccountMenu(); if (!$('libraryScreen').classList.contains('hidden')) show('homeScreen'); }
+}
+const signedIn = () => !!auth.token;
+
+/* Top bar: "My tests" and the account button (or "Sign in") */
+function renderAccountChips() {
+  // Until accounts are set up in Netlify, guests see no sign-in buttons at all.
+  const enabled = signedIn() || !!(auth.config?.ready && (auth.config.googleClientId || auth.config.emailLogin));
+  document.querySelectorAll('.acct-slot').forEach(slot => {
+    if (!enabled) { slot.innerHTML = ''; return; }
+    const initial = (auth.user?.name || auth.user?.email || '?').trim()[0]?.toUpperCase() || '?';
+    slot.innerHTML = `<button type="button" class="btn sm ghost" data-act="library"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>My tests</button>`
+      + (signedIn() ? `<button type="button" class="acct-chip" data-act="account" title="${esc(auth.user?.email || '')}" aria-label="Account">${esc(initial)}</button>`
+        : '<button type="button" class="btn sm" data-act="signin">Sign in</button>');
+  });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('.acct-slot [data-act]');
+  if (!b) return;
+  if (b.dataset.act === 'library') requireLogin(openLibrary, 'Sign in to see My tests', 'Your tests are saved to your account, sorted into subject, grade and unit folders.');
+  if (b.dataset.act === 'signin') openAuth();
+  if (b.dataset.act === 'account') toggleAccountMenu(b);
+});
+
+/* The sign-in box */
+async function loadAuthConfig() {
+  if (auth.config) return auth.config;
+  try { auth.config = await apiPost('/auth/config'); } catch { auth.config = { googleClientId: '', emailLogin: false, ready: false }; }
+  return auth.config;
+}
+let gisPromise = null;
+function loadGoogle() {
+  gisPromise ||= new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.onload = () => resolve(window.google);
+    s.onerror = () => { gisPromise = null; reject(new Error('Google sign-in could not load.')); };
+    document.head.appendChild(s);
+  });
+  return gisPromise;
+}
+function requireLogin(action, title, text) {
+  if (signedIn()) return action();
+  auth.pendingAction = action;
+  openAuth(title, text);
+}
+async function openAuth(title = 'Save your progress', text = '') {
+  $('authTitle').textContent = title;
+  $('authLead').textContent = text || 'Signing in is optional. It saves every test you take so you can come back to it, see what to improve, and practise your weak spots.';
+  $('authError').classList.add('hidden');
+  setEmailStep('email');
+  openModal('authModal');
+  const cfg = await loadAuthConfig();
+  $('authNotReady').classList.toggle('hidden', !!(cfg.ready && (cfg.googleClientId || cfg.emailLogin)));
+  $('authEmailForm').classList.toggle('hidden', !cfg.emailLogin);
+  $('authOr').classList.toggle('hidden', !(cfg.emailLogin && cfg.googleClientId));
+  const g = $('authGoogle');
+  g.classList.toggle('hidden', !cfg.googleClientId);
+  if (cfg.googleClientId && !g.dataset.ready) {
+    try {
+      const google = await loadGoogle();
+      google.accounts.id.initialize({ client_id: cfg.googleClientId, callback: r => finishLogin(apiPost('/auth/google', { credential: r.credential })) });
+      google.accounts.id.renderButton(g, { theme: 'outline', size: 'large', text: 'continue_with', shape: 'pill', width: 300 });
+      g.dataset.ready = '1';
+    } catch (e) { g.textContent = e.message; }
+  }
+}
+function setEmailStep(step) {
+  auth.emailStep = step;
+  $('authEmailRow').classList.toggle('hidden', step !== 'email');
+  $('authCodeRow').classList.toggle('hidden', step !== 'code');
+  $('authEmailBtn').textContent = step === 'email' ? 'Email me a code' : 'Sign in';
+  if (step === 'code') { $('authCodeNote').textContent = `We sent a 6-digit code to ${auth.email}. It works for 10 minutes.`; setTimeout(() => $('authCode').focus(), 0); }
+}
+function authError(msg) { $('authError').textContent = msg; $('authError').classList.remove('hidden'); }
+$('authEmailForm').onsubmit = async e => {
+  e.preventDefault();
+  const btn = $('authEmailBtn');
+  btn.disabled = true;
+  $('authError').classList.add('hidden');
+  try {
+    if (auth.emailStep === 'email') {
+      auth.email = $('authEmail').value.trim();
+      await apiPost('/auth/email-start', { email: auth.email });
+      setEmailStep('code');
+    } else {
+      await finishLogin(apiPost('/auth/email-verify', { email: auth.email, code: $('authCode').value }));
+    }
+  } catch (err) { authError(err.message); }
+  btn.disabled = false;
+};
+$('authBack').onclick = () => setEmailStep('email');
+async function finishLogin(request) {
+  try {
+    const data = await request;
+    setSession(data.token, data.user);
+    closeModal('authModal');
+    try { localStorage.setItem(WELCOME_KEY, '1'); } catch {}
+    const next = auth.pendingAction;
+    auth.pendingAction = null;
+    if (next) next();
+    else if (attempt?.phase === 'review' && !attempt.savedId && attempt.aiStatus === 'done') saveAttemptToAccount();
+  } catch (err) { authError(err.message); }
+}
+$('authGuest').onclick = () => { auth.pendingAction = null; closeModal('authModal'); try { localStorage.setItem(WELCOME_KEY, '1'); } catch {} };
+
+/* Account menu */
+const acctMenu = document.createElement('div');
+acctMenu.className = 'acct-menu hidden';
+document.body.appendChild(acctMenu);
+function closeAccountMenu() { acctMenu.classList.add('hidden'); }
+document.addEventListener('mousedown', e => { if (!acctMenu.contains(e.target) && !e.target.closest('[data-act="account"]')) closeAccountMenu(); });
+async function toggleAccountMenu(btn) {
+  if (!acctMenu.classList.contains('hidden')) return closeAccountMenu();
+  const r = btn.getBoundingClientRect();
+  Object.assign(acctMenu.style, { top: `${r.bottom + 8}px`, right: `${Math.max(8, innerWidth - r.right)}px` });
+  acctMenu.innerHTML = `<div class="am-head"><strong>${esc(auth.user?.name || 'Your account')}</strong><span>${esc(auth.user?.email || '')}</span></div>
+    <label class="am-row"><span><b>Weekly practice emails</b><small>Tips on what to practise, based on your tests. Optional.</small></span><input type="checkbox" id="amWeekly" ${auth.user?.weeklyEmails ? 'checked' : ''}></label>
+    <div class="am-note hidden" id="amNote"></div>
+    <button type="button" class="am-item" data-am="library">My tests</button>
+    <button type="button" class="am-item" data-am="signout">Sign out</button>
+    <button type="button" class="am-item danger" data-am="delete">Delete my account and data</button>`;
+  acctMenu.classList.remove('hidden');
+  try {
+    const me = await apiPost('/me');
+    setSession(auth.token, me.user);
+    $('amWeekly').checked = me.user.weeklyEmails;
+    if (!me.emailReady) { $('amWeekly').disabled = true; $('amNote').textContent = 'Practice emails are not switched on for this site yet.'; $('amNote').classList.remove('hidden'); }
+  } catch (e) { if (e.status === 401) { closeAccountMenu(); openAuth('Sign in again', e.message); } }
+  $('amWeekly').onchange = async e => {
+    try { const r = await apiPost('/prefs', { weeklyEmails: e.target.checked }); setSession(auth.token, r.user); }
+    catch (err) { e.target.checked = !e.target.checked; $('amNote').textContent = err.message; $('amNote').classList.remove('hidden'); }
+  };
+  acctMenu.onclick = async e => {
+    const a = e.target.closest('[data-am]')?.dataset.am;
+    if (a === 'library') { closeAccountMenu(); openLibrary(); }
+    if (a === 'signout') signOut();
+    if (a === 'delete' && confirm('Delete your account and every saved test? This cannot be undone.')) {
+      try { await apiPost('/account/delete'); signOut(); alert('Your account and saved tests were deleted.'); } catch (err) { alert(err.message); }
+    }
+  };
+}
+
+/* Saving a finished test */
+async function saveAttemptToAccount() {
+  if (!attempt || attempt.fromLibrary || attempt.saving) return;
+  if (!signedIn()) { renderSaveNotice(); return; }
+  attempt.saving = true; renderSaveNotice();
+  try {
+    const { saving, ...clean } = attempt;
+    const { summary } = await apiPost('/tests/save', { attempt: clean });
+    Object.assign(attempt, { savedId: summary.id, summary, saveError: '' });
+  } catch (e) { attempt.saveError = e.message; }
+  attempt.saving = false;
+  save();
+  renderSaveNotice();
+}
+function weakAreasHtml(s) {
+  if (!s) return '';
+  return `<div class="improve-box">
+    <div class="ib-head"><strong>What to improve</strong>${s.unit ? `<span class="pill">${esc(s.unit)}</span>` : ''}</div>
+    ${s.summary ? `<p>${esc(s.summary)}</p>` : ''}
+    ${s.weaknesses?.length ? `<div class="chips-list">${s.weaknesses.map(w => `<span class="wchip">${esc(w)}</span>`).join('')}</div>` : '<p class="muted">No weak areas found in this test. Well done.</p>'}
+    ${s.strengths?.length ? `<p class="muted"><b>Strong:</b> ${s.strengths.map(esc).join(' · ')}</p>` : ''}
+    ${s.weaknesses?.length ? '<button type="button" class="btn primary sm" data-practice-this>Practise these weak areas</button>' : ''}
+  </div>`;
+}
+function renderSaveNotice() {
+  const el = $('saveNotice');
+  if (!el || !attempt) return;
+  if (attempt.fromLibrary) { el.innerHTML = weakAreasHtml(attempt.summary); }
+  else if (attempt.aiStatus !== 'done') el.innerHTML = '';
+  else if (!signedIn()) el.innerHTML = '<div class="notice info"><span>Sign in to save this test to <b>My tests</b>, see what to improve and practise your weak spots. It\'s optional.</span><button type="button" class="btn sm primary" data-save-signin>Sign in to save</button></div>';
+  else if (attempt.saving) el.innerHTML = '<div class="notice info"><span><span class="mini-spin"></span>Saving to My tests and working out what to improve…</span></div>';
+  else if (attempt.saveError) el.innerHTML = `<div class="notice error"><span>Could not save: ${esc(attempt.saveError)}</span><button type="button" class="btn sm" data-save-retry>Try again</button></div>`;
+  else if (attempt.savedId) el.innerHTML = `<div class="notice ok"><span>Saved to My tests${attempt.summary?.unit ? ` · ${esc(attempt.summary.subjectName)} › Grade ${attempt.summary.grade} › ${esc(attempt.summary.unit)}` : ''}</span><button type="button" class="btn sm" data-act-lib>Open My tests</button></div>${weakAreasHtml(attempt.summary)}`;
+  else el.innerHTML = '';
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-save-signin]')) requireLogin(saveAttemptToAccount, 'Sign in to save this test', 'We\'ll save it to My tests and show you what to improve.');
+  if (e.target.closest('[data-save-retry]')) saveAttemptToAccount();
+  if (e.target.closest('[data-act-lib]')) openLibrary();
+  if (e.target.closest('[data-practice-this]') && attempt?.summary) practiceWeakAreas(attempt.summary);
+});
+
+/* Practice test from weak areas */
+function practiceWeakAreas({ subject, grade, weaknesses, criteria }) {
+  if (!weaknesses?.length) return;
+  if (subject && SUBJECTS[subject]) form.subject = subject;
+  if (grade) form.grade = String(grade);
+  const letters = String(criteria || '').split(/[,\s]+/).filter(l => SUBJECTS[form.subject].criteria[l]);
+  if (letters.length) form.criteria = letters;
+  form.qtype = 'Mixed';
+  $('prompt').value = `Practise my weak areas:\n${weaknesses.map(w => `- ${w}`).join('\n')}`;
+  renderForm();
+  show('homeScreen');
+  generate();
+}
+
+/* My tests: Subject › Grade › Unit folders */
+const lib = { tests: [], path: [], loading: false, error: '' };
+async function openLibrary() {
+  show('libraryScreen');
+  lib.loading = true; lib.error = ''; renderLibrary();
+  try { lib.tests = (await apiPost('/tests/list')).tests || []; } catch (e) { lib.error = e.message; if (e.status === 401) openAuth('Sign in again', e.message); }
+  lib.loading = false;
+  renderLibrary();
+}
+function folderTree(tests) {
+  const tree = new Map();
+  for (const t of tests) {
+    const s = t.subjectName || 'Other', g = `Grade ${t.grade || '?'}`, u = t.unit || 'General';
+    if (!tree.has(s)) tree.set(s, new Map());
+    if (!tree.get(s).has(g)) tree.get(s).set(g, new Map());
+    if (!tree.get(s).get(g).has(u)) tree.get(s).get(g).set(u, []);
+    tree.get(s).get(g).get(u).push(t);
+  }
+  return tree;
+}
+// "Practise my weak areas:\n- a\n- b" reads better as "Practice: a, b".
+const testTitle = t => /^Practise my weak areas/.test(t.topic || '') ? `Practice: ${t.topic.split('\n').slice(1).map(l => l.replace(/^-\s*/, '').trim()).filter(Boolean).join(', ')}` : (t.topic || '').split('\n')[0] || t.unit;
+function inPath(t, path) {
+  const [s, g, u] = path;
+  return (!s || (t.subjectName || 'Other') === s) && (!g || `Grade ${t.grade || '?'}` === g) && (!u || (t.unit || 'General') === u);
+}
+function topWeak(tests, n = 6) {
+  const m = new Map();
+  for (const t of tests) for (const w of t.weaknesses || []) m.set(w, (m.get(w) || 0) + 1);
+  return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([w]) => w);
+}
+function renderLibrary() {
+  const side = $('libTree'), main = $('libMain');
+  if (lib.loading) { side.innerHTML = ''; main.innerHTML = '<div class="lib-empty"><span class="mini-spin"></span>Loading your tests…</div>'; return; }
+  if (lib.error) { side.innerHTML = ''; main.innerHTML = `<div class="notice error"><span>${esc(lib.error)}</span><button class="btn sm" onclick="openLibrary()">Try again</button></div>`; return; }
+  const tree = folderTree(lib.tests);
+  const key = p => JSON.stringify(p);
+  const cur = key(lib.path);
+  const node = (label, path, count, depth) => `<button type="button" class="lib-node d${depth}${key(path) === cur ? ' on' : ''}" data-path='${esc(key(path))}'><svg width="15" height="15" viewBox="0 0 24 24" fill="${depth === 2 ? 'none' : 'currentColor'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg><span>${esc(label)}</span><em>${count}</em></button>`;
+  let html = node('All tests', [], lib.tests.length, 0);
+  for (const [s, grades] of tree) {
+    html += node(s, [s], [...grades.values()].reduce((n, us) => n + [...us.values()].reduce((m, l) => m + l.length, 0), 0), 0);
+    if (lib.path[0] !== s) continue;
+    for (const [g, units] of grades) {
+      html += node(g, [s, g], [...units.values()].reduce((m, l) => m + l.length, 0), 1);
+      if (lib.path[1] !== g) continue;
+      for (const [u, list] of units) html += node(u, [s, g, u], list.length, 2);
+    }
+  }
+  side.innerHTML = html;
+  const shown = lib.tests.filter(t => inPath(t, lib.path));
+  if (!lib.tests.length) { main.innerHTML = '<div class="lib-empty"><h3>No saved tests yet</h3><p>Finish a test while signed in and it will appear here, sorted into subject, grade and unit folders.</p><button class="btn primary" onclick="show(\'homeScreen\')">Make a test</button></div>'; return; }
+  const weak = topWeak(shown);
+  const avg = shown.length ? Math.round(shown.reduce((a, t) => a + t.pct, 0) / shown.length) : 0;
+  const crumbs = ['All tests', ...lib.path].map((c, k) => `<button type="button" class="crumb" data-path='${esc(key(lib.path.slice(0, k)))}'>${esc(c)}</button>`).join('<span class="sep">›</span>');
+  const subj = shown[0]?.subject, grade = lib.path[1] ? shown[0]?.grade : '';
+  main.innerHTML = `<div class="lib-crumbs">${crumbs}</div>
+    <div class="lib-stats"><div><strong>${shown.length}</strong><span>test${shown.length === 1 ? '' : 's'}</span></div><div><strong>${avg}%</strong><span>average</span></div><div><strong>${weak.length}</strong><span>areas to improve</span></div></div>
+    ${weak.length ? `<div class="improve-box"><div class="ib-head"><strong>What to improve${lib.path.length ? ` in ${esc(lib.path.at(-1))}` : ''}</strong></div><div class="chips-list">${weak.map(w => `<span class="wchip">${esc(w)}</span>`).join('')}</div>
+      ${lib.path[0] ? `<button type="button" class="btn primary sm" id="libPractice">Make a practice test on these</button>` : '<p class="muted">Open a subject folder to make a practice test on its weak areas.</p>'}</div>` : ''}
+    <div class="lib-list">${shown.map(t => `<article class="lib-card">
+      <div class="lc-top"><div><strong>${esc(testTitle(t))}</strong><span>${esc(t.subjectName)} · Grade ${esc(t.grade)} · ${esc(t.unit)} · ${new Date(t.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</span></div><span class="lc-score ${t.pct >= 80 ? 'good' : t.pct >= 50 ? 'mid' : 'low'}">${t.pct}%</span></div>
+      ${t.weaknesses?.length ? `<div class="chips-list">${t.weaknesses.map(w => `<span class="wchip">${esc(w)}</span>`).join('')}</div>` : ''}
+      <div class="lc-actions"><button type="button" class="btn sm" data-open="${esc(t.id)}">Open test</button>${t.weaknesses?.length ? `<button type="button" class="btn sm soft" data-prac="${esc(t.id)}">Practise weak areas</button>` : ''}<button type="button" class="btn sm ghost" data-del="${esc(t.id)}">Delete</button></div>
+    </article>`).join('')}</div>`;
+  $('libPractice') && ($('libPractice').onclick = () => practiceWeakAreas({ subject: subj, grade: grade || shown[0]?.grade, weaknesses: weak.slice(0, 5), criteria: shown[0]?.criteria }));
+}
+$('libraryScreen').addEventListener('click', async e => {
+  const p = e.target.closest('[data-path]');
+  if (p) { lib.path = JSON.parse(p.dataset.path); renderLibrary(); return; }
+  const o = e.target.closest('[data-open]');
+  if (o) {
+    o.disabled = true;
+    try {
+      const { attempt: saved } = await apiPost('/tests/get', { id: o.dataset.open });
+      attempt = { ...saved, fromLibrary: true, phase: 'review', aiStatus: 'done' };
+      openReview();
+    } catch (err) { alert(err.message); }
+    o.disabled = false;
+  }
+  const pr = e.target.closest('[data-prac]');
+  if (pr) { const t = lib.tests.find(x => x.id === pr.dataset.prac); if (t) practiceWeakAreas(t); }
+  const d = e.target.closest('[data-del]');
+  if (d && confirm('Delete this saved test?')) {
+    try { await apiPost('/tests/delete', { id: d.dataset.del }); lib.tests = lib.tests.filter(t => t.id !== d.dataset.del); renderLibrary(); } catch (err) { alert(err.message); }
+  }
+});
+$('libNewTest').onclick = () => show('homeScreen');
+
+/* Start-up: account buttons, practice links from emails, the optional welcome box */
+renderAccountChips();
+(() => {
+  const q = new URLSearchParams(location.search);
+  const practice = q.get('practice');
+  if (practice) {
+    if (q.get('subject') && SUBJECTS[q.get('subject')]) form.subject = q.get('subject');
+    if (/^(9|10|11|12)$/.test(q.get('grade') || '')) form.grade = q.get('grade');
+    $('prompt').value = `Practise my weak areas:\n${practice.split(';').map(s => `- ${s.trim()}`).filter(s => s.length > 2).join('\n')}`;
+    renderForm();
+    history.replaceState(null, '', location.pathname);
+    return;
+  }
+  let seen = false;
+  try { seen = !!localStorage.getItem(WELCOME_KEY); } catch {}
+  loadAuthConfig().then(cfg => {
+    renderAccountChips();
+    if (!signedIn() && !seen && cfg.ready && (cfg.googleClientId || cfg.emailLogin)) setTimeout(() => openAuth('Welcome to Assessment Studio'), 400);
+  });
+})();
 
 /* ---------- Scientific calculator (Desmos-style, as embedded in AssessPrep) ---------- */
 const CALC_KEY = 'assessment_studio_calc_v2';

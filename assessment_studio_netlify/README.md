@@ -47,6 +47,20 @@ Check NVIDIA's current terms: the free API is offered for development and testin
 
 A test is written in one request, so the AI sees every question at once and doesn't repeat itself. With NVIDIA's thinking switched off this takes about 10 s for 10 questions and about 20 s for 15. If that one request runs out of time, the site plans the test (`/api/plan` lists distinct points across the whole topic) and writes it again in parts at the same time; the retry doesn't count again toward `DAILY_TEST_LIMIT`. Written answers are marked in batches of up to 4.
 
+## Accounts (optional)
+
+Students can use the site as guests. Signing in (Google, or a 6-digit code by email) saves every finished test to **My tests**, sorted into Subject › Grade › Unit folders. After each saved test the AI notes the unit, what to improve and what went well, and one click makes a practice test on the weak areas. Students can turn on weekly practice emails and can delete their account and data from the account menu. Until the variables below are set, the sign-in buttons stay hidden and the site works as before.
+
+| Variable | Needed for | How to get it |
+| --- | --- | --- |
+| `SESSION_SECRET` | all sign-in | Any random text of 32+ characters. Mark it secret. |
+| `GOOGLE_CLIENT_ID` | Google sign-in | Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID → Web application. Add `https://assessmentstudio.netlify.app` under Authorised JavaScript origins. Not secret. |
+| `SMTP_USER` | email codes and weekly emails | The Gmail address that sends them. |
+| `SMTP_PASS` | email codes and weekly emails | A Gmail **app password** for that address (Google Account → Security → 2-Step Verification on → App passwords). Mark it secret. |
+| `SITE_URL` | links in emails | Optional; defaults to the site's Netlify URL. |
+
+Data is kept in Netlify Blobs (`users`, `attempts`, `auth` stores). The weekly email job is `netlify/functions/weekly-practice.mjs` (Sundays 16:00 UTC) and only writes to students who switched the emails on. Gmail allows about 500 emails a day from one account.
+
 ## API
 
 - `POST /api/generate` returns `{ questions, modelUsed }`.

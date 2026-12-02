@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { accountRoutes } from '../lib/accounts.mjs';
 
 // Netlify cuts a function off after its time limit (26 s on many plans; set FUNCTION_TIMEOUT_SECONDS if yours
 // allows more). Stop a little before it, so the student gets a clear message instead of a gateway timeout.
@@ -605,7 +606,9 @@ Return one result per item, using the same id.`;
   return json({ results, modelUsed: model, ms });
 }
 
+let accountRoute = null;
 export default async function handler(req, context) {
+  accountRoute ||= accountRoutes({ callAI, json });
   const route = new URL(req.url).pathname.replace(/^\/(\.netlify\/functions\/api|api)/, '');
   try {
     if (req.method !== 'POST') return json({ error: 'Not found' }, 404);
@@ -620,6 +623,8 @@ export default async function handler(req, context) {
     }
     if (route === '/review') return await handleReview(body);
     if (route === '/plan') return await handlePlan(body);
+    const acct = await accountRoute(route, req, body);
+    if (acct) return acct;
     return json({ error: 'Not found' }, 404);
   } catch (e) {
     return json({ error: e.message || String(e) }, e.status || 500);

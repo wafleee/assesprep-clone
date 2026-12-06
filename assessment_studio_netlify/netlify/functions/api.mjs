@@ -176,7 +176,8 @@ async function httpFailure(res, raw) {
   return new ProviderError(`HTTP ${status}${detail ? ` (${String(detail).slice(0, 120)})` : ''}`, { status, retryAfterMs: retryAfterMs(res), kind });
 }
 
-async function callGemini(ps, model, { system, user, schema, shape, images = [] }, timeoutMs, jsonMode) {
+async function callGemini(ps, model, request, timeoutMs, jsonMode) {
+  const { system, user, schema, shape, images = [] } = request;
   const generationConfig = { maxOutputTokens: MAX_OUTPUT_TOKENS };
   if (jsonMode) Object.assign(generationConfig, { responseMimeType: 'application/json', responseJsonSchema: schema });
   // Lite models default to minimal thinking; larger ones default to medium, which is slow.
@@ -189,7 +190,7 @@ async function callGemini(ps, model, { system, user, schema, shape, images = [] 
       contents: [{ role: 'user', parts: [{ text: user }, ...images.flatMap(im => [{ text: im.label }, { inlineData: { mimeType: im.mime, data: im.data } }])] }],
       generationConfig,
     }),
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: request.signal ? AbortSignal.any([AbortSignal.timeout(timeoutMs), request.signal]) : AbortSignal.timeout(timeoutMs),
   });
   const raw = await res.text();
   if (!res.ok) throw await httpFailure(res, raw);
@@ -206,7 +207,8 @@ async function callGemini(ps, model, { system, user, schema, shape, images = [] 
 // Netlify allows. Ask them not to; NVIDIA_THINKING=on turns this off.
 const thinkingOff = () => String(process.env.NVIDIA_THINKING || '').toLowerCase() !== 'on';
 
-async function callOpenAICompatible(ps, model, { system, user, shape, images = [] }, timeoutMs, jsonMode) {
+async function callOpenAICompatible(ps, model, request, timeoutMs, jsonMode) {
+  const { system, user, shape, images = [] } = request;
   const noThink = jsonMode && thinkingOff() && /nemotron|qwen/i.test(model) ? '/no_think\n' : '';
   const body = {
     model,
@@ -225,7 +227,7 @@ async function callOpenAICompatible(ps, model, { system, user, shape, images = [
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'application/json', authorization: `Bearer ${ps.apiKey}` },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: request.signal ? AbortSignal.any([AbortSignal.timeout(timeoutMs), request.signal]) : AbortSignal.timeout(timeoutMs),
   });
   const raw = await res.text();
   if (!res.ok) throw await httpFailure(res, raw);
@@ -247,70 +249,95 @@ async function callModel(ps, model, request, timeoutMs) {
   }
 }
 
+// A model that hasn't answered after this long gets company: the next model starts at the same time and the first
+// good answer wins. A slow free API then costs a few seconds instead of the whole time limit.
+const HEDGE_MS = Math.max(5000, Math.round(TOTAL_BUDGET_MS * 0.4));
+
 async function callAI(request, { chain = providerChain(), deadline = Date.now() + TOTAL_BUDGET_MS } = {}) {
   if (process.env.ASSESSMENT_AI_ENABLED === 'false') throw new HttpError('AI generation is switched off for this site.', 503);
   if (!chain[0]?.apiKey) throw new HttpError(`${chain[0]?.keyVar || 'GEMINI_API_KEY'} is not set in Netlify.`, 500);
-
   const started = Date.now();
   const failures = [];
-  let busy = false, truncated = false, authFailed = null;
-  for (const ps of chain) {
-    for (const model of ps.models) {
-      let waited = false;
-      while (true) {
-        const remaining = deadline - Date.now();
-        if (remaining < 3000) break;
+  const state = { busy: false, truncated: false, authFailed: null, rejected: new Set() };
+  const candidates = chain.filter(ps => ps.apiKey).flatMap(ps => ps.models.map(model => ({ ps, model })));
+
+  // One model, with one quick retry when it is rate-limited. Resolves to an answer or null (failure recorded).
+  async function tryModel({ ps, model }, signal) {
+    let waited = false;
+    while (true) {
+      const remaining = deadline - Date.now();
+      if (remaining < 3000 || signal.aborted) return null;
+      try {
+        const out = await callModel(ps, model, { ...request, signal }, Math.min(remaining, PER_MODEL_TIMEOUT_MS));
+        if (out.truncated) { state.truncated = true; failures.push(`${ps.label} ${model}: answer was cut off`); return null; }
         try {
-          // Leave time for the models after this one: a slow first model gets about 60% of what is left.
-          const attemptsLeft = chain.slice(chain.indexOf(ps)).reduce((n, p, k) => n + (k === 0 ? p.models.length - p.models.indexOf(model) : p.models.length), 0);
-          const slice = attemptsLeft > 1 ? Math.max(8000, Math.round(remaining * 0.6)) : remaining;
-          const out = await callModel(ps, model, request, Math.min(remaining, slice, PER_MODEL_TIMEOUT_MS));
-          if (out.truncated) {
-            truncated = true;
-            failures.push(`${ps.label} ${model}: answer was cut off`);
-            break;
-          }
-          try {
-            return { data: parseModelJson(out.text), model: `${ps.label} · ${model}`, ms: Date.now() - started };
-          } catch (e) {
-            logBadOutput(ps, model, out.text, e);
-            failures.push(`${ps.label} ${model}: unreadable answer`);
-            break;
-          }
+          return { data: parseModelJson(out.text), model: `${ps.label} · ${model}`, ms: Date.now() - started };
         } catch (e) {
-          if (!(e instanceof ProviderError)) {
-            const timedOut = e.name === 'TimeoutError' || e.name === 'AbortError';
-            failures.push(`${ps.label} ${model}: ${timedOut ? 'timed out' : 'network error'}`);
-            break;
-          }
-          if (e.kind === 'auth') {
-            authFailed ??= ps;
-            console.error(`[ai] ${ps.label} rejected the API key (${e.message}). Check ${ps.keyVar}.`);
-            failures.push(`${ps.label}: API key rejected`);
-            break;
-          }
-          if (e.kind === 'busy') {
-            busy = true;
-            // Per-minute limits reset quickly: wait briefly and give this model one more chance.
-            const wait = Math.min(e.retryAfterMs || RATE_LIMIT_WAIT_MS, RATE_LIMIT_WAIT_MS);
-            if (e.status === 429 && !waited && deadline - Date.now() > wait + 8000) {
-              waited = true;
-              await sleep(wait);
-              continue;
-            }
-          }
-          failures.push(`${ps.label} ${model}: ${e.message}`);
-          break;
+          logBadOutput(ps, model, out.text, e);
+          failures.push(`${ps.label} ${model}: unreadable answer`);
+          return null;
         }
+      } catch (e) {
+        if (signal.aborted) return null; // another model already answered
+        if (!(e instanceof ProviderError)) {
+          const timedOut = e.name === 'TimeoutError' || e.name === 'AbortError';
+          failures.push(`${ps.label} ${model}: ${timedOut ? 'timed out' : 'network error'}`);
+          return null;
+        }
+        if (e.kind === 'auth') {
+          state.authFailed ??= ps;
+          state.rejected.add(ps);
+          console.error(`[ai] ${ps.label} rejected the API key (${e.message}). Check ${ps.keyVar}.`);
+          failures.push(`${ps.label}: API key rejected`);
+          return null;
+        }
+        if (e.status === 404 || e.status === 410) console.error(`[ai] ${ps.label} model ${model} is not available (${e.message}). Remove it from ${ps.name === 'nvidia' ? 'NVIDIA_MODEL / NVIDIA_FALLBACK_MODELS' : 'GEMINI_MODEL / GEMINI_FALLBACK_MODELS'}.`);
+        if (e.kind === 'busy') {
+          state.busy = true;
+          // Per-minute limits reset quickly: wait briefly and give this model one more chance.
+          const wait = Math.min(e.retryAfterMs || RATE_LIMIT_WAIT_MS, RATE_LIMIT_WAIT_MS);
+          if (e.status === 429 && !waited && deadline - Date.now() > wait + 8000) { waited = true; await sleep(wait); continue; }
+        }
+        failures.push(`${ps.label} ${model}: ${e.message}`);
+        return null;
       }
-      if (authFailed === ps) break; // other models on the same key will fail the same way
     }
   }
+
+  const winner = await new Promise(resolve => {
+    let next = 0, running = 0, done = false;
+    const controllers = new Set();
+    const finish = value => { if (done) return; done = true; for (const c of controllers) c.abort(); resolve(value); };
+    const launch = () => {
+      if (done) return;
+      while (next < candidates.length && state.rejected.has(candidates[next].ps)) next++;
+      if (next >= candidates.length || deadline - Date.now() < 3000) { if (!running) finish(null); return; }
+      const cand = candidates[next++];
+      const ctrl = new AbortController();
+      controllers.add(ctrl);
+      running++;
+      let followed = false; // this attempt has already started the next model
+      const hedge = setTimeout(() => { if (!done && !followed) { followed = true; launch(); } }, HEDGE_MS);
+      tryModel(cand, ctrl.signal).then(result => {
+        clearTimeout(hedge);
+        running--;
+        controllers.delete(ctrl);
+        if (result) return finish(result);
+        if (!followed) { followed = true; launch(); }
+        else if (!running && next >= candidates.length) finish(null);
+        else if (!running) launch();
+      });
+    };
+    launch();
+  });
+  if (winner) return winner;
+
+  const { busy, truncated, authFailed } = state;
   const detail = failures.join(' | ') || 'no models tried';
   console.error(`[ai] all models failed: ${detail}`);
   if (authFailed && authFailed === chain[0] && !busy) throw new HttpError(`The ${authFailed.label} API key was rejected. Check ${authFailed.keyVar} in Netlify. (${detail})`, 500);
   if (busy) throw new HttpError(`${BUSY_MESSAGE} (${detail})`, 503);
-  if (failures.length && failures.every(f => / timed out$/.test(f))) {
+  if (failures.length && failures.every(f => / timed out$/.test(f) || /HTTP 4(04|10)/.test(f)) && failures.some(f => / timed out$/.test(f))) {
     throw new HttpError(`The AI took too long to answer. Try again, or choose a faster model in NVIDIA_MODEL. (${detail})`, 504);
   }
   if (truncated) throw new HttpError(`The AI's answer was too long and got cut off. Ask for fewer questions or a shorter topic. (${detail})`, 502);

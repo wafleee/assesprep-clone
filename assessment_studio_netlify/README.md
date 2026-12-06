@@ -83,7 +83,7 @@ Data is kept in Netlify Blobs (`users`, `attempts`, `auth` stores). The weekly e
 ## API
 
 - `POST /api/generate` returns `{ questions, modelUsed }`.
-- `POST /api/check` re-solves the multiple-choice, multi-select and true/false questions of a new test and returns fixes for any whose marked answer is wrong or whose options have no correct answer. The browser calls it before the test opens; if it fails or takes over 25 s, the test starts as written. Not counted in `DAILY_TEST_LIMIT`.
+- `POST /api/check` has the AI judge every option of the multiple-choice, multi-select and true/false questions of a new test, without seeing the marked answer. The site works out the right answer from those judgements and moves a wrong mark. If no option is right, the AI's rewritten options are judged again; a question that still has no right answer is left out of the test. The browser calls it before the test opens; if it fails or takes over 25 s, the test starts as written. Not counted in `DAILY_TEST_LIMIT`.
 - `POST /api/review` marks written answers and returns `{ results, modelUsed }`. Multiple-choice, multi-select and true/false questions are marked in the browser.
 
 ## How AI answers are cleaned

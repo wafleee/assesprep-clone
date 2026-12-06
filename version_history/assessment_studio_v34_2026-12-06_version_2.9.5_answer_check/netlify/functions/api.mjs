@@ -76,18 +76,18 @@ const CHECK_SCHEMA = {
         properties: {
           id: { type: 'string' },
           working: { type: 'string' },
-          verdict: { type: 'string', enum: ['ok', 'fix'] },
-          options: { type: 'array', items: { type: 'string' } },
-          correct: { type: 'array', items: { type: 'integer' } },
+          optionCorrect: { type: 'array', items: { type: 'boolean' } },
           explanation: { type: 'string' },
+          newOptions: { type: 'array', items: { type: 'string' } },
+          newCorrect: { type: 'array', items: { type: 'integer' } },
         },
-        required: ['id', 'working', 'verdict', 'options', 'correct', 'explanation'],
+        required: ['id', 'working', 'optionCorrect', 'explanation', 'newOptions', 'newCorrect'],
       },
     },
   },
   required: ['checks'],
 };
-const CHECK_SHAPE = '{"checks":[{"id":"1","working":"option by option: ...","verdict":"ok | fix","options":["..."],"correct":[0],"explanation":"..."}]}';
+const CHECK_SHAPE = '{"checks":[{"id":"1","working":"option by option: ...","optionCorrect":[false,true,false,false],"explanation":"...","newOptions":[],"newCorrect":[]}]}';
 
 // Shown to models that have no schema mode (NVIDIA NIM), and to Gemini when it falls back to plain text.
 const QUESTIONS_SHAPE = `{"questions":[{"type":"one of: ${QUESTION_TYPES.join(' | ')}","text":"...","options":["..."],"correct":[0],"marks":4,"explanation":"...","criterion":"A"}]}`;
@@ -522,7 +522,7 @@ async function handleGenerate(p) {
 
 Scope: the student's topic is a hard boundary. Every question must directly test something named in the topic. Do not drift into neighbouring topics, the wider unit, or unrelated parts of any source document. If the topic is vague, stay narrow and literal.
 
-Quality: each question is complete, self-contained, specific and different from the others. Never write placeholders like "Question 1". Match vocabulary, prior knowledge and multi-step reasoning to Grade ${grade} and the requested difficulty. ${multi ? `Target the requested IB criteria: share the questions out as evenly as possible between them, and make each question genuinely assess its own criterion.` : 'Target the requested IB criterion.'}
+Quality: each question is complete, self-contained, specific and different from the others. Write each question the way an IB MYP exam paper does: start with a command term (State, Define, Calculate, Show that, Explain, Describe, Compare, Justify, Evaluate…), give any context or data the student needs, and say exactly what is expected, such as the form of the answer ("in its simplest form", "to 3 significant figures", "in standard form", "with units") and whether to show working. Example: not "Rationalise the denominator: 3/√5." but "Rationalise the denominator of $\\frac{3}{\\sqrt{5}}$. Show your working and give your answer in its simplest form." Sub-parts follow the same rule. Never write placeholders like "Question 1". Match vocabulary, prior knowledge and multi-step reasoning to Grade ${grade} and the requested difficulty. ${multi ? `Target the requested IB criteria: share the questions out as evenly as possible between them, and make each question genuinely assess its own criterion.` : 'Target the requested IB criterion.'}
 
 Format rules:
 - Write all maths, formulas, units and chemical notation in LaTeX, always inside $...$, e.g. $20\\,^{\\circ}\\text{C}$. Never write a LaTeX command outside $...$. Write money with an escaped dollar sign, e.g. \\$4500, never a bare $.
@@ -535,7 +535,7 @@ Format rules:
 - Question with sub-parts: start each labelled part (a), (b), (c) on its own new line, each with its marks in brackets like [2].
 - Long answer: options and correct are empty.
 - marks: 1 to 2 for choice questions, 3 to 12 for written ones, scaled to the work required.
-- explanation: the worked answer or mark scheme a teacher would use to mark it.
+- explanation: a full worked solution written for the student: every step of the working in order, the final answer, and for choice questions why the right answer is right and why each other option is wrong. For written questions also list what earns each mark.
 - Correctness comes first. For a choice question, work out the answer before writing the options. The option(s) in "correct" must really be correct and every other option must really be wrong, and the explanation must agree with "correct". Write exact values when exactness matters (e.g. $\\sqrt{2}$, $\\pi$, $0.\\overline{3}$, $0.1010010001\\ldots$), never a rounded or cut-off decimal that changes the answer (3.14159 is rational, $\\pi$ is not).
 - criterion: the letter of the criterion the question assesses${multi ? `, one of ${criteria.map(c => c.letter).join(', ')}` : ''}.${isLanguage ? `
 
@@ -567,41 +567,70 @@ Source documents. Use only the parts relevant to the topic:${docs}` : ''}`;
   return json({ questions, modelUsed: model, ms });
 }
 
-// A second pass over the choice questions: the AI solves each one again and fixes any whose marked answer is wrong,
-// or whose options contain no correct answer (or more than one, for a single-answer question).
-function validCheck(q, c) {
-  const options = (Array.isArray(c?.options) && c.options.length ? c.options : q.options).map(o => String(o ?? '').replace(OPTION_PREFIX, '').trim());
-  const correct = [...new Set((Array.isArray(c?.correct) ? c.correct : []).map(Number))].filter(n => Number.isInteger(n) && n >= 0 && n < options.length).sort((a, b) => a - b);
-  if (options.length !== q.options.length || options.some(o => !o) || new Set(options.map(o => o.toLowerCase())).size !== options.length) return null;
-  if (q.type === 'True / False' && (options.join() !== 'True,False' || correct.length !== 1)) return null;
-  if (q.type === 'MCQ' && correct.length !== 1) return null;
-  if (q.type === 'MCQ Multiple' && correct.length < 1) return null;
-  return { options, correct, explanation: String(c.explanation || '').trim() || q.explanation };
+// A second pass over the choice questions. The AI judges every option on its own; the site works out the right
+// answer from those judgements. If the options have no right answer (or two, for a one-answer question), the AI's
+// replacement options are judged again in a second pass, and a question that still doesn't work is removed.
+const CHECK_SYSTEM = (p, second) => `You check multiple-choice questions written for IB MYP Grade ${Number(p.grade) || 9} ${p.subjectName || p.subject || ''} students before students see them. Be strict and exact.
+For each question:
+- working: go through the options one by one and decide, with a short reason, whether each is a correct answer to the question. Judge each option exactly as written: a terminating decimal such as 3.14159 or 1.41421356 is rational even if it looks like pi or root 2; a value with "…" or a repeating bar is what it says.
+- optionCorrect: true or false for each option, in order (the same number of values as options). Do not look at which option the writer marked; judge for yourself.
+- explanation: for the student. Show the working step by step, then say why the right answer is right and why each other option is wrong. Never mention option numbers, indexes, the writer, or this check.${second ? '' : `
+- newOptions and newCorrect: only if no option is correct, or a question that needs exactly one answer (MCQ, True / False) has more than one: rewrite the fewest options needed so that the right number are correct, keep the same number of options in the same order, and give the 0-based indexes of the correct ones in newCorrect. The explanation must then fit the new options. Otherwise leave both empty.`}
+Keep LaTeX inside $...$. Return one check per question, using the same id.`;
+function fitsType(q, correct) {
+  if (q.type === 'MCQ' || q.type === 'True / False') return correct.length === 1;
+  return correct.length >= 1; // MCQ Multiple
 }
+function cleanOptions(q, list) {
+  const options = (Array.isArray(list) ? list : []).map(o => String(o ?? '').replace(OPTION_PREFIX, '').trim());
+  if (options.length !== q.options.length || options.some(o => !o) || new Set(options.map(o => o.toLowerCase())).size !== options.length) return null;
+  if (q.type === 'True / False' && options.join() !== 'True,False') return null;
+  return options;
+}
+const judged = (q, c) => (Array.isArray(c?.optionCorrect) && c.optionCorrect.length === q.options.length
+  ? c.optionCorrect.map((v, k) => (v === true || v === 'true' ? k : -1)).filter(k => k >= 0) : null);
+const cleanExplanation = (text, fallback) => {
+  const t = String(text || '').trim();
+  return t && !/\b(index|indexes|indices|option \d|the writer|this check)\b/i.test(t) ? t : fallback;
+};
 async function handleCheck(p) {
   const qs = (Array.isArray(p.questions) ? p.questions : []).slice(0, 15)
-    .map(q => ({ id: String(q.id), type: String(q.type || ''), text: String(q.text || '').slice(0, 2000), options: (Array.isArray(q.options) ? q.options : []).map(o => String(o).slice(0, 300)), correct: (Array.isArray(q.correct) ? q.correct : []).map(Number), explanation: String(q.explanation || '').slice(0, 1500) }))
+    .map(q => ({ id: String(q.id), type: String(q.type || ''), text: String(q.text || '').slice(0, 2000), options: (Array.isArray(q.options) ? q.options : []).map(o => String(o).slice(0, 300)), correct: (Array.isArray(q.correct) ? q.correct : []).map(Number).sort((a, b) => a - b), explanation: String(q.explanation || '').slice(0, 1500) }))
     .filter(q => CHOICE_TYPES.includes(q.type) && q.options.length >= 2 && q.text);
-  if (!qs.length) return json({ questions: [], fixed: 0 });
-  const system = `You check multiple-choice questions written for IB MYP Grade ${Number(p.grade) || 9} ${p.subjectName || p.subject || ''} students before students see them. Be strict and exact.
-For each question:
-1. working: go through every option one by one and decide, with a short reason, whether it is correct. Judge each option exactly as written (3.14159 is a terminating decimal, so it is rational; a value written with "…" or a repeating bar is what it says).
-2. If the marked answer is right (MCQ: exactly one option is correct and it is the marked one; MCQ Multiple: the marked options are exactly the correct ones; True / False: the marked value is right), verdict is "ok"; copy the options and correct unchanged.
-3. Otherwise verdict is "fix": if some options are correct, set "correct" to them. If no option is correct, or a single-answer question has more than one correct option, rewrite the fewest options needed so that exactly the intended number are correct, keeping the same number of options and the same order. Then write a corrected explanation that agrees with the answer.
-"correct" holds 0-based option indexes. Keep LaTeX inside $...$. Return one check per question, using the same id.`;
-  const user = JSON.stringify({ questions: qs.map(({ id, type, text, options, correct, explanation }) => ({ id, type, text, options, correct, explanation })) });
-  const { data, model, ms } = await callAI({ system, user, schema: CHECK_SCHEMA, shape: CHECK_SHAPE });
-  const byId = new Map((Array.isArray(data.checks) ? data.checks : []).map(c => [String(c?.id), c]));
-  const out = [];
+  if (!qs.length) return json({ questions: [], fixed: 0, removed: 0, checked: 0 });
+  const deadline = Date.now() + TOTAL_BUDGET_MS;
+  const ask = async (list, second) => {
+    const { data, model } = await callAI({ system: CHECK_SYSTEM(p, second), user: JSON.stringify({ questions: list.map(({ id, type, text, options }) => ({ id, type, text, options })) }), schema: CHECK_SCHEMA, shape: CHECK_SHAPE }, { deadline });
+    return { byId: new Map((Array.isArray(data.checks) ? data.checks : []).map(c => [String(c?.id), c])), model };
+  };
+  const first = await ask(qs, false);
+  const out = [], retry = [];
   for (const q of qs) {
-    const c = byId.get(q.id);
-    if (!c || c.verdict !== 'fix') continue;
-    const v = validCheck(q, c);
-    if (!v) continue;
-    const same = v.options.join('\u0000') === q.options.join('\u0000') && v.correct.join() === [...q.correct].sort((a, b) => a - b).join();
-    if (!same) out.push({ id: q.id, ...v });
+    const c = first.byId.get(q.id);
+    const t = judged(q, c);
+    if (!t) continue; // no usable judgement: leave the question as written
+    if (fitsType(q, t)) {
+      if (t.join() !== q.correct.join()) out.push({ id: q.id, options: q.options, correct: t, explanation: cleanExplanation(c.explanation, q.explanation) });
+      continue;
+    }
+    // The options don't work. Try the AI's rewrite, judged again from scratch.
+    const options = cleanOptions(q, c.newOptions);
+    if (options && options.join('\u0000') !== q.options.join('\u0000')) retry.push({ ...q, options, explanation: cleanExplanation(c.explanation, '') });
+    else out.push({ id: q.id, remove: true });
   }
-  return json({ questions: out, fixed: out.length, checked: qs.length, modelUsed: model, ms });
+  let model = first.model;
+  if (retry.length) {
+    let second = null;
+    try { if (deadline - Date.now() > 6000) second = await ask(retry, true); } catch (e) { console.error(`[check] second pass failed: ${e.message}`); }
+    for (const q of retry) {
+      const c = second?.byId.get(q.id);
+      const t = c ? judged(q, c) : null;
+      if (t && fitsType(q, t)) out.push({ id: q.id, options: q.options, correct: t, explanation: cleanExplanation(c.explanation, q.explanation) || q.explanation });
+      else out.push({ id: q.id, remove: true });
+    }
+    if (second) model = second.model;
+  }
+  return json({ questions: out, fixed: out.filter(o => !o.remove).length, removed: out.filter(o => o.remove).length, checked: qs.length, modelUsed: model });
 }
 
 // A list of distinct things to test, one per question, so a test written in parts doesn't repeat itself.

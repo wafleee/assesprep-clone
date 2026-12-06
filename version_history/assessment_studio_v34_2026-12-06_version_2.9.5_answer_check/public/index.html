@@ -1231,7 +1231,11 @@ async function checkAnswers(config, questions, signal) {
   try {
     const data = await postJson('/api/check', { subject: config.subject, subjectName: config.subjectName, grade: config.grade, questions: choice }, stop.signal);
     const fixes = new Map((data.questions || []).map(f => [String(f.id), f]));
-    return questions.map(q => { const f = fixes.get(q.id); return f ? { ...q, options: f.options, correct: f.correct, explanation: f.explanation || q.explanation, checked: 'fixed' } : q; });
+    const out = questions
+      .filter(q => !fixes.get(q.id)?.remove) // a question with no right answer that couldn't be fixed is left out
+      .map(q => { const f = fixes.get(q.id); return f ? { ...q, options: f.options, correct: f.correct, explanation: f.explanation || q.explanation, checked: 'fixed' } : q; })
+      .map((q, i) => ({ ...q, id: String(i + 1) }));
+    return out.length ? out : questions;
   } catch { return questions; }
   finally { clearTimeout(timer); }
 }

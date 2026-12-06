@@ -360,3 +360,43 @@ test('review: bad picture data is dropped', async () => {
   await post('/review', { config, items: [{ ...picItem, images: [{ mime: 'text/html', data: PIC }, { mime: 'image/png', data: '<script>' }] }] });
   assert.equal(calls[0].body.contents[0].parts.length, 1);
 });
+
+const irrational = { id: '1', type: 'MCQ', text: 'Which of the following numbers is irrational?', options: ['100', '0.12121212', '3.14159', '0.3333'], correct: [2], explanation: '3.14159 terminates, so it is rational.' };
+test('check: a question with no correct option is fixed', async () => {
+  process.env.GEMINI_API_KEY = 'g-key';
+  script.push(gemini(JSON.stringify({ checks: [{ id: '1', working: 'all four are rational', verdict: 'fix', options: ['100', '0.12121212', '$\\sqrt{2}$', '0.3333'], correct: [2], explanation: '$\\sqrt{2}$ cannot be written as a fraction.' }] })));
+  const { status, data } = await post('/check', { subjectName: 'Maths', grade: 9, questions: [irrational, { id: '2', type: 'Long answer', text: 'Explain', options: [], correct: [] }] });
+  assert.equal(status, 200);
+  assert.equal(data.fixed, 1);
+  assert.equal(data.checked, 1, 'only choice questions are checked');
+  assert.deepEqual(data.questions[0].options, ['100', '0.12121212', '$\\sqrt{2}$', '0.3333']);
+  assert.deepEqual(data.questions[0].correct, [2]);
+  assert.match(calls[0].body.systemInstruction.parts[0].text, /3\.14159 is a terminating decimal/);
+});
+test('check: "ok" and invalid fixes leave questions as they are', async () => {
+  process.env.GEMINI_API_KEY = 'g-key';
+  const q2 = { id: '2', type: 'MCQ', text: 'Pick the even number.', options: ['1', '2', '3', '5'], correct: [1], explanation: '' };
+  const q3 = { id: '3', type: 'True / False', text: 'Zero is even.', options: ['True', 'False'], correct: [0], explanation: '' };
+  script.push(gemini(JSON.stringify({ checks: [
+    { id: '1', working: '', verdict: 'fix', options: ['a', 'b'], correct: [0], explanation: '' }, // wrong number of options
+    { id: '2', working: '', verdict: 'ok', options: ['1', '2', '3', '5'], correct: [1], explanation: '' },
+    { id: '3', working: '', verdict: 'fix', options: ['True', 'False'], correct: [0, 1], explanation: '' }, // two answers for true/false
+  ] })));
+  const { data } = await post('/check', { questions: [irrational, q2, q3] });
+  assert.equal(data.fixed, 0);
+});
+test('check: a wrong marked answer is moved to the right option', async () => {
+  process.env.GEMINI_API_KEY = 'g-key';
+  const q = { id: '4', type: 'MCQ', text: 'What is $2^3$?', options: ['6', '8', '9', '5'], correct: [0], explanation: '' };
+  script.push(gemini(JSON.stringify({ checks: [{ id: '4', working: '2*2*2 = 8', verdict: 'fix', options: ['6', '8', '9', '5'], correct: [1], explanation: '$2^3 = 8$' }] })));
+  const { data } = await post('/check', { questions: [q] });
+  assert.deepEqual(data.questions, [{ id: '4', options: ['6', '8', '9', '5'], correct: [1], explanation: '$2^3 = 8$' }]);
+});
+test('generation prompt asks for correct answers and exact values', async () => {
+  process.env.GEMINI_API_KEY = 'g-key';
+  script.push(gemini(JSON.stringify({ questions: [{ type: 'MCQ', text: 'Which is irrational?', options: ['1', '$\\pi$', '2', '3'], correct: [1], marks: 1, explanation: '' }] })));
+  await post('/generate', { ...config, count: 1 });
+  const sys = calls[0].body.systemInstruction.parts[0].text;
+  assert.match(sys, /Correctness comes first/);
+  assert.match(sys, /3\.14159 is rational, \$\\pi\$ is not/);
+});

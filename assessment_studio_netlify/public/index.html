@@ -1165,19 +1165,24 @@ async function generate() {
   setGenState('loading', 'Reading your topic…');
   // Normally the whole test is written in one request. Only if that runs out of time is it written again in parts.
   let sizes = [config.count];
-  let done = 0, planning = false;
+  let done = 0, planning = false, checking = false;
   const started = Date.now();
   clearInterval(genTimer);
   genTimer = setInterval(() => {
     const s = (Date.now() - started) / 1000;
-    $('genText').textContent = planning ? 'Taking longer than usual. Planning the questions…' : sizes.length > 1
+    $('genText').textContent = checking ? 'Checking the answers…' : planning ? 'Taking longer than usual. Planning the questions…' : sizes.length > 1
       ? `Taking longer than usual. Writing in parts… (${done} of ${sizes.length} ready)`
       : s < 4 ? 'Reading your topic…' : s < 8 ? `Writing ${config.count} ${config.subjectName} questions…` : s < 14 ? 'Writing mark schemes…' : 'Almost there…';
     $('genElapsed').textContent = `${Math.floor(s)} s`;
   }, 500);
   genController = new AbortController();
   const signal = genController.signal;
-  const finish = questions => { clearInterval(genTimer); $('genOverlay').classList.add('hidden'); startAttempt(config, questions); };
+  const finish = async questions => {
+    checking = true;
+    questions = await checkAnswers(config, questions, signal);
+    if (signal.aborted) return;
+    clearInterval(genTimer); $('genOverlay').classList.add('hidden'); startAttempt(config, questions);
+  };
   try {
     const data = await postJson('/api/generate', config, signal);
     return finish(data.questions.map((q, i) => ({ ...q, id: String(i + 1) })));
@@ -1214,6 +1219,21 @@ async function generate() {
   const failed = results.find(r => r.status === 'rejected');
   const [msg, detail] = splitDetail(failed ? failed.reason.message : 'The AI returned too few questions. Try again.');
   setGenState('error', msg, detail);
+}
+// Ask the AI to solve each multiple-choice question again and fix any with a wrong or missing correct answer.
+// If the check fails or takes too long, the test starts with the questions as written.
+async function checkAnswers(config, questions, signal) {
+  const choice = questions.filter(q => CHOICE_TYPES.includes(q.type));
+  if (!choice.length) return questions;
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 25000);
+  signal.addEventListener('abort', () => stop.abort(), { once: true });
+  try {
+    const data = await postJson('/api/check', { subject: config.subject, subjectName: config.subjectName, grade: config.grade, questions: choice }, stop.signal);
+    const fixes = new Map((data.questions || []).map(f => [String(f.id), f]));
+    return questions.map(q => { const f = fixes.get(q.id); return f ? { ...q, options: f.options, correct: f.correct, explanation: f.explanation || q.explanation, checked: 'fixed' } : q; });
+  } catch { return questions; }
+  finally { clearTimeout(timer); }
 }
 // 5 → [3, 2], 7 → [3, 2, 2], 10 → [3, 3, 2, 2], 15 → [3, 3, 3, 3, 3]
 function partSizes(count) {

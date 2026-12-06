@@ -420,3 +420,15 @@ test('generation prompt asks for correct answers and exact values', async () => 
   assert.match(sys, /Rationalise the denominator of/);
   assert.match(sys, /full worked solution written for the student/);
 });
+test('check: prefers Gemini when both keys are set, CHECK_PROVIDER can change it', async () => {
+  process.env.AI_PROVIDER = 'nvidia'; process.env.NVIDIA_API_KEY = 'n'; process.env.GEMINI_API_KEY = 'g';
+  const q4 = { id: '4', type: 'MCQ', text: 'What is $2^3$?', options: ['6', '8', '9', '5'], correct: [1], explanation: '' };
+  script.push(gemini(JSON.stringify({ checks: [chk('4', [false, true, false, false])] })));
+  await post('/check', { questions: [q4] });
+  assert.match(calls[0].url, /^\/gemini\//);
+  process.env.CHECK_PROVIDER = 'nvidia';
+  script.push(nvidia(JSON.stringify({ checks: [chk('4', [false, true, false, false])] })));
+  await post('/check', { questions: [q4] });
+  assert.match(calls[1].url, /^\/nvidia\//);
+  delete process.env.CHECK_PROVIDER;
+});

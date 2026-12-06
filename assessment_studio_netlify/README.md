@@ -39,6 +39,7 @@ Check NVIDIA's current terms: the free API is offered for development and testin
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
+| `CHECK_PROVIDER` | Gemini if its key is set | Which AI checks multiple-choice answers (`/api/check`): `gemini` or `nvidia`. Checking needs careful reasoning, so it defaults to Gemini. |
 | `DAILY_TEST_LIMIT` | `25` | Tests one visitor (by IP address) can generate per day, reset at midnight UTC. `0` turns the limit off. Marking is never limited. Counts are kept in Netlify Blobs, with the IP stored only as a hash. |
 | `FUNCTION_TIMEOUT_SECONDS` | `26` | How long Netlify lets the function run on your plan. The function stops about 3 s before it, so students get a clear message instead of a timeout. Raise it only if your Netlify plan allows longer functions. |
 | `ASSESSMENT_AI_ENABLED` | `true` | `false` switches generation and marking off for everyone. |

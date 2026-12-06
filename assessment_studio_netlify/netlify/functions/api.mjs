@@ -577,6 +577,13 @@ For each question:
 - explanation: for the student. Show the working step by step, then say why the right answer is right and why each other option is wrong. Never mention option numbers, indexes, the writer, or this check.${second ? '' : `
 - newOptions and newCorrect: only if no option is correct, or a question that needs exactly one answer (MCQ, True / False) has more than one: rewrite the fewest options needed so that the right number are correct, keep the same number of options in the same order, and give the 0-based indexes of the correct ones in newCorrect. The explanation must then fit the new options. Otherwise leave both empty.`}
 Keep LaTeX inside $...$. Return one check per question, using the same id.`;
+// The check needs careful reasoning, so it prefers Gemini when its key is set (CHECK_PROVIDER=nvidia to change).
+function checkChain() {
+  const want = String(process.env.CHECK_PROVIDER || '').trim().toLowerCase();
+  const order = want === 'nvidia' ? ['nvidia', 'gemini'] : want === 'gemini' || process.env.GEMINI_API_KEY ? ['gemini', 'nvidia'] : ['nvidia', 'gemini'];
+  const chain = order.map(providerSettings).filter(ps => ps.apiKey);
+  return chain.length ? chain : providerChain();
+}
 function fitsType(q, correct) {
   if (q.type === 'MCQ' || q.type === 'True / False') return correct.length === 1;
   return correct.length >= 1; // MCQ Multiple
@@ -600,7 +607,7 @@ async function handleCheck(p) {
   if (!qs.length) return json({ questions: [], fixed: 0, removed: 0, checked: 0 });
   const deadline = Date.now() + TOTAL_BUDGET_MS;
   const ask = async (list, second) => {
-    const { data, model } = await callAI({ system: CHECK_SYSTEM(p, second), user: JSON.stringify({ questions: list.map(({ id, type, text, options }) => ({ id, type, text, options })) }), schema: CHECK_SCHEMA, shape: CHECK_SHAPE }, { deadline });
+    const { data, model } = await callAI({ system: CHECK_SYSTEM(p, second), user: JSON.stringify({ questions: list.map(({ id, type, text, options }) => ({ id, type, text, options })) }), schema: CHECK_SCHEMA, shape: CHECK_SHAPE }, { deadline, chain: checkChain() });
     return { byId: new Map((Array.isArray(data.checks) ? data.checks : []).map(c => [String(c?.id), c])), model };
   };
   const first = await ask(qs, false);

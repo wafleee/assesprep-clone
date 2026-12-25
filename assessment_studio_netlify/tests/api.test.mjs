@@ -463,3 +463,30 @@ test('a retired model (HTTP 410) is skipped; if the rest time out, the browser i
   assert.equal(res.status, 504, JSON.stringify(data));
   assert.match(data.error, /HTTP 410/);
 });
+
+test('bare LaTeX gets $...$; money and existing maths are left alone', () => {
+  const f = _test.fixBareLatex;
+  assert.equal(f('\\pi'), '$\\pi$');
+  assert.equal(f('4.5 \\times 10^6'), '$4.5 \\times 10^6$');
+  assert.equal(f('0.\\overline{3}'), '$0.\\overline{3}$');
+  assert.equal(f('x = \\frac{a}{b} here'), 'x = $\\frac{a}{b}$ here');
+  assert.equal(f('Costs \\$5 and \\$10'), 'Costs \\$5 and \\$10');
+  assert.equal(f('Already $\\frac{1}{2}$ fine'), 'Already $\\frac{1}{2}$ fine');
+  assert.equal(f('plain text'), 'plain text');
+});
+
+test('a written question that came with options keeps them in its text', () => {
+  const q = _test.normalizeQuestion({ type: 'Long answer', text: 'State which of the following numbers is irrational.', options: ['0.25', '0.333…', '2.5', '0.1010010001…'], correct: [] }, 0, 'Mixed');
+  assert.equal(q.type, 'Long answer');
+  assert.deepEqual(q.options, []);
+  assert.equal(q.text, 'State which of the following numbers is irrational.\n\nA. 0.25\nB. 0.333…\nC. 2.5\nD. 0.1010010001…');
+});
+
+test('check: options written as bare LaTeX are shown as maths', async () => {
+  process.env.GEMINI_API_KEY = 'g-key';
+  script.push(gemini(JSON.stringify({ checks: [chk('1', [false, false, false, false], 'x', ['100', '0.12121212', '\\pi', '0.3333'], [2])] })));
+  script.push(gemini(JSON.stringify({ checks: [chk('1', [false, false, true, false], 'Only \\pi is irrational.')] })));
+  const { data } = await post('/check', { questions: [irrational] });
+  assert.deepEqual(data.questions[0].options, ['100', '0.12121212', '$\\pi$', '0.3333']);
+  assert.equal(data.questions[0].explanation, 'Only $\\pi$ is irrational.');
+});

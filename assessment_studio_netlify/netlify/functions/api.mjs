@@ -450,6 +450,25 @@ function optionIndex(value, options) {
   return -1;
 }
 
+// Models sometimes write LaTeX without the $...$ around it ("\pi", "4.5 \times 10^6"), which would show as raw
+// text. Wrap such commands (with a number or power right next to them) in $...$, leaving existing maths alone.
+const BARE_LATEX = /(?:\d+(?:\.\d*)?\s*)?\\[a-zA-Z]+(?:\[[^\]]*\])?(?:\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\})*(?:\s*\d+(?:\.\d+)?)?(?:\^\{?-?\w+\}?)?/g;
+export function fixBareLatex(text) {
+  const str = String(text ?? '');
+  if (!/\\[a-zA-Z]/.test(str)) return str;
+  let out = '', inMath = false, seg = '';
+  const flush = () => { out += inMath ? seg : seg.replace(BARE_LATEX, m => `$${m.trim()}$${/\s$/.test(m) ? ' ' : ''}`); seg = ''; };
+  for (let k = 0; k < str.length; k++) {
+    const c = str[k];
+    if (c === '\\' && str[k + 1] === '$') { seg += '\\$'; k++; continue; }
+    if (c === '$') { flush(); out += '$'; inMath = !inMath; continue; }
+    seg += c;
+  }
+  if (inMath) { out += seg; return out; } // unbalanced: leave the rest as it is
+  flush();
+  return out;
+}
+
 function normalizeQuestion(q, i, requestedType) {
   q = q && typeof q === 'object' ? q : { text: String(q || '') };
   const asked = QUESTION_TYPES.includes(requestedType) ? requestedType : null;
@@ -472,15 +491,18 @@ function normalizeQuestion(q, i, requestedType) {
     else if (type === 'MCQ Multiple' && correct.length < 2 && !asked) type = 'MCQ';
     else if (type !== 'MCQ Multiple') correct = correct.slice(0, 1);
   }
+  let text = String(q.text ?? q.question ?? q.prompt ?? '').trim();
+  // A written question that still came with answer options (e.g. "Which of the following…"): keep them in the text.
+  if (!CHOICE_TYPES.includes(type) && options.length >= 2) text += `\n\n${options.map((o, k) => `${String.fromCharCode(65 + k)}. ${o}`).join('\n')}`;
   if (!CHOICE_TYPES.includes(type)) { options = []; correct = []; }
   return {
     id: String(i + 1),
     type,
-    text: String(q.text ?? q.question ?? q.prompt ?? '').trim(),
-    options,
+    text: fixBareLatex(text),
+    options: options.map(fixBareLatex),
     correct,
     marks: Math.min(12, Math.max(1, Math.round(Number(q.marks) || (CHOICE_TYPES.includes(type) ? 1 : 4)))),
-    explanation: String(q.explanation ?? q.markScheme ?? q.mark_scheme ?? ''),
+    explanation: fixBareLatex(String(q.explanation ?? q.markScheme ?? q.mark_scheme ?? '')),
   };
 }
 
@@ -616,7 +638,7 @@ function fitsType(q, correct) {
   return correct.length >= 1; // MCQ Multiple
 }
 function cleanOptions(q, list) {
-  const options = (Array.isArray(list) ? list : []).map(o => String(o ?? '').replace(OPTION_PREFIX, '').trim());
+  const options = (Array.isArray(list) ? list : []).map(o => fixBareLatex(String(o ?? '').replace(OPTION_PREFIX, '').trim()));
   if (options.length !== q.options.length || options.some(o => !o) || new Set(options.map(o => o.toLowerCase())).size !== options.length) return null;
   if (q.type === 'True / False' && options.join() !== 'True,False') return null;
   return options;
@@ -624,7 +646,7 @@ function cleanOptions(q, list) {
 const judged = (q, c) => (Array.isArray(c?.optionCorrect) && c.optionCorrect.length === q.options.length
   ? c.optionCorrect.map((v, k) => (v === true || v === 'true' ? k : -1)).filter(k => k >= 0) : null);
 const cleanExplanation = (text, fallback) => {
-  const t = String(text || '').trim();
+  const t = fixBareLatex(String(text || '').trim());
   return t && !/\b(index|indexes|indices|option \d|the writer|this check)\b/i.test(t) ? t : fallback;
 };
 async function handleCheck(p) {
@@ -786,4 +808,4 @@ export default async function handler(req, context) {
 }
 
 // Exposed for the tests in tests/.
-export const _test = { repairJsonText, parseModelJson, normalizeQuestion, canonicalType, optionIndex, providerChain, visionChain };
+export const _test = { fixBareLatex, repairJsonText, parseModelJson, normalizeQuestion, canonicalType, optionIndex, providerChain, visionChain };

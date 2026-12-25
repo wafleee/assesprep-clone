@@ -47,6 +47,8 @@ Check NVIDIA's current terms: the free API is offered for development and testin
 
 ## Speed
 
+If a model hasn't answered after about 40% of the time limit (9 s on the default 26 s), the next model is started at the same time and the first good answer is used, so one slow free API doesn't use up the whole time. Retired models (HTTP 404 or 410) are skipped and named in Netlify → Logs → Functions → api, so they can be removed from the model settings.
+
 A test is written in one request, so the AI sees every question at once and doesn't repeat itself. With NVIDIA's thinking switched off this takes about 10 s for 10 questions and about 20 s for 15. If that one request runs out of time, the site plans the test (`/api/plan` lists distinct points across the whole topic) and writes it again in parts at the same time; the retry doesn't count again toward `DAILY_TEST_LIMIT`. Written answers are marked in batches of up to 4.
 
 ## AI blocker

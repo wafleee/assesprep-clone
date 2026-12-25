@@ -432,3 +432,34 @@ test('check: prefers Gemini when both keys are set, CHECK_PROVIDER can change it
   assert.match(calls[1].url, /^\/nvidia\//);
   delete process.env.CHECK_PROVIDER;
 });
+
+test('a slow model gets company: the backup starts early and the first good answer wins', async () => {
+  process.env.FUNCTION_TIMEOUT_SECONDS = '26'; // budget 23 s, backup starts after about 9 s
+  const { default: fresh } = await import('../netlify/functions/api.mjs?hedge');
+  delete process.env.FUNCTION_TIMEOUT_SECONDS;
+  process.env.AI_PROVIDER = 'nvidia'; process.env.NVIDIA_API_KEY = 'k'; process.env.NVIDIA_MODEL = 'slow-model'; process.env.GEMINI_API_KEY = 'g';
+  script.push({ delay: 30000, body: {} });
+  script.push(gemini('{"questions":[{"type":"Long answer","text":"Explain why ice floats.","options":[],"correct":[]}]}'));
+  const t = Date.now();
+  const res = await fresh(new Request('http://site/api/generate', { method: 'POST', body: JSON.stringify(config) }), {});
+  const data = await res.json();
+  assert.equal(res.status, 200, JSON.stringify(data));
+  assert.match(data.modelUsed, /Gemini/);
+  const took = Date.now() - t;
+  assert.ok(took > 8000 && took < 12000, `answered after ${took} ms`);
+  assert.match(calls[0].url, /^\/nvidia\//);
+  assert.match(calls[1].url, /^\/gemini\//);
+});
+
+test('a retired model (HTTP 410) is skipped; if the rest time out, the browser is told to retry in parts', async () => {
+  process.env.FUNCTION_TIMEOUT_SECONDS = '10';
+  const { default: fresh } = await import('../netlify/functions/api.mjs?retired');
+  delete process.env.FUNCTION_TIMEOUT_SECONDS;
+  process.env.AI_PROVIDER = 'nvidia'; process.env.NVIDIA_API_KEY = 'k'; process.env.NVIDIA_MODEL = 'old-model'; process.env.NVIDIA_FALLBACK_MODELS = 'slow-model';
+  script.push({ status: 410, body: { detail: "The model 'old-model' has reached its end of life" } });
+  script.push({ delay: 20000, body: {} });
+  const res = await fresh(new Request('http://site/api/generate', { method: 'POST', body: JSON.stringify(config) }), {});
+  const data = await res.json();
+  assert.equal(res.status, 504, JSON.stringify(data));
+  assert.match(data.error, /HTTP 410/);
+});
